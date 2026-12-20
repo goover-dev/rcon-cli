@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 **ATTN**: This project uses [semantic versioning](http://semver.org/).
 
 ## [Unreleased]
+### Added
+- Discord badge & support links (`https://dsc.gg/goover`) in `README.md`, `CONTRIBUTORS.md`, and `.github/ISSUE_TEMPLATE/config.yml`.
 
 ## [v1.0.0] - 2026-12-20
 ### Added

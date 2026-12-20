@@ -7,6 +7,7 @@
 
   [![CI & Release](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml/badge.svg)](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml)
   [![GitHub Release](https://img.shields.io/github/v/release/goover-dev/rcon-cli?include_prereleases&label=Version&color=brightgreen&logo=github)](https://github.com/goover-dev/rcon-cli/releases/latest)
+  [![Discord](https://img.shields.io/discord/1158000498952126464?label=Discord&logo=discord&logoColor=white)](https://dsc.gg/goover)
   [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
   [![Support](https://img.shields.io/badge/Support-donate.goover.dev-ff69b4?logo=ko-fi&logoColor=white)](https://donate.goover.dev)
 </div>
@@ -170,8 +171,10 @@ Use `-T` argument to specify dial and execute timeout:
 ./rcon -a 172.19.0.2:8081 -p password -t telnet -T 10s version
 ```
 
-## Contribute
-If you think you have found a bug, open an issue with your operating system, platform, and the game server where the error occurred. See [CONTRIBUTORS.md](CONTRIBUTORS.md) for credits and contribution guidelines.
+## Support & Contribute
+- **Discord:** [dsc.gg/goover](https://dsc.gg/goover) — community support, questions, and announcements.
+- **Issues & PRs:** If you think you have found a bug, open an issue with your operating system, platform, and the game server where the error occurred. See [CONTRIBUTORS.md](CONTRIBUTORS.md) for credits and contribution guidelines.
+- **Donate:** [donate.goover.dev](https://donate.goover.dev)
 
 ## License
 MIT License, see [LICENSE](LICENSE).
