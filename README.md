@@ -90,14 +90,14 @@ Use `^C` to terminate or type command `:q` to exit.
 
 ### In Docker
 ```bash
-docker run -it --rm outdead/rcon ./rcon [options] [commands...]
+docker run -it --rm ghcr.io/goover-dev/rcon-cli:latest [options] [commands...]
 ```
 
-You can add your config file as volume:
+You can mount your config file as a volume:
 ```bash
 docker run -it --rm \
-      -v /path/to/rcon-local.yaml:/rcon.yaml \
-      outdead/rcon ./rcon -c rcon.yaml -e default players
+      -v /path/to/rcon-local.yaml:/home/rcon/rcon.yaml:ro \
+      ghcr.io/goover-dev/rcon-cli:latest -c /home/rcon/rcon.yaml -e default players
 ```
 
 ## Configuration file

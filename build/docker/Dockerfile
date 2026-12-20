@@ -12,7 +12,7 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
-    go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /build/rcon ./cmd/gorcon
+    go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /build/rcon ./cmd/rcon
 
 # Stage 2 - Minimal Debian 13 (Trixie) runtime image
 FROM debian:trixie-slim AS runner

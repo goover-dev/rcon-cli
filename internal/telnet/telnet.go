@@ -3,6 +3,7 @@ package telnet
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -58,6 +59,11 @@ type Conn struct {
 
 // Dial connects to a remote telnet server and authenticates if a password is provided.
 func Dial(address, password string, opts ...Option) (*Conn, error) {
+	return DialContext(context.Background(), address, password, opts...)
+}
+
+// DialContext connects to a remote telnet server using the provided context and authenticates.
+func DialContext(ctx context.Context, address, password string, opts ...Option) (*Conn, error) {
 	if address == "" {
 		return nil, ErrEmptyAddress
 	}
@@ -70,7 +76,8 @@ func Dial(address, password string, opts ...Option) (*Conn, error) {
 		opt(c)
 	}
 
-	raw, err := net.DialTimeout("tcp", address, c.dialTimeout)
+	dialer := net.Dialer{Timeout: c.dialTimeout}
+	raw, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, fmt.Errorf("telnet: dial: %w", err)
 	}
@@ -216,7 +223,12 @@ func (c *Conn) readUntilIdle(idle time.Duration) (string, error) {
 
 // DialInteractive runs a simple interactive telnet session streaming between r/w and the server.
 func DialInteractive(r io.Reader, w io.Writer, address, password string, opts ...Option) error {
-	c, err := Dial(address, password, opts...)
+	return DialInteractiveContext(context.Background(), r, w, address, password, opts...)
+}
+
+// DialInteractiveContext runs an interactive telnet session using the provided context.
+func DialInteractiveContext(ctx context.Context, r io.Reader, w io.Writer, address, password string, opts ...Option) error {
+	c, err := DialContext(ctx, address, password, opts...)
 	if err != nil {
 		return err
 	}
@@ -227,6 +239,9 @@ func DialInteractive(r io.Reader, w io.Writer, address, password string, opts ..
 	scanner.Buffer(make([]byte, 0, 64*1024), maxBuf)
 
 	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		line := scanner.Text()
 		if line == "" {
 			continue
@@ -247,6 +262,6 @@ func DialInteractive(r io.Reader, w io.Writer, address, password string, opts ..
 }
 
 func isTimeout(err error) bool {
-	var netErr net.Error
-	return errors.As(err, &netErr) && netErr.Timeout()
+	netErr, ok := errors.AsType[net.Error](err)
+	return ok && netErr.Timeout()
 }

@@ -4,7 +4,7 @@ VERSION ?= develop
 BINARY  ?= rcon
 
 build:
-	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=$(VERSION)" -o $(BINARY) ./cmd/gorcon
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.Version=$(VERSION)" -o $(BINARY) ./cmd/rcon
 
 test:
 	go test -v -race ./...

@@ -44,7 +44,7 @@ jobs:
           govulncheck ./...
 
       - name: Build
-        run: go build -v -trimpath -o rcon ./cmd/gorcon
+        run: go build -v -trimpath -o rcon ./cmd/rcon
 
   lint:
     name: Lint (golangci-lint)

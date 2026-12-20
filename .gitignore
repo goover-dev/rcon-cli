@@ -4,7 +4,8 @@
 vendor/
 
 *local.yaml
-gorcon
+rcon
+rcon.exe
 *.log
 .tmp/
 .env

@@ -2,6 +2,7 @@ package rcon
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -94,6 +95,11 @@ type packet struct {
 
 // Dial connects to a Source RCON server and authenticates.
 func Dial(address, password string, opts ...Option) (*Conn, error) {
+	return DialContext(context.Background(), address, password, opts...)
+}
+
+// DialContext connects to a Source RCON server using the provided context and authenticates.
+func DialContext(ctx context.Context, address, password string, opts ...Option) (*Conn, error) {
 	c := &Conn{
 		dialTimeout:   defaultDialTimeout,
 		deadline:      defaultDeadline,
@@ -103,7 +109,8 @@ func Dial(address, password string, opts ...Option) (*Conn, error) {
 		opt(c)
 	}
 
-	raw, err := net.DialTimeout("tcp", address, c.dialTimeout)
+	dialer := net.Dialer{Timeout: c.dialTimeout}
+	raw, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, fmt.Errorf("rcon: dial: %w", err)
 	}
@@ -305,6 +312,6 @@ func (c *Conn) readPacket(timeout time.Duration) (packet, error) {
 }
 
 func isTimeout(err error) bool {
-	var netErr net.Error
-	return errors.As(err, &netErr) && netErr.Timeout()
+	netErr, ok := errors.AsType[net.Error](err)
+	return ok && netErr.Timeout()
 }

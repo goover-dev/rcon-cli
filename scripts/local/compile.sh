@@ -24,7 +24,7 @@ make_release() {
 
     CGO_ENABLED=0 GOARCH="${arch}" GOOS="${os}" \
         go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" \
-        -o "${dir}/rcon${ext}" ./cmd/gorcon
+        -o "${dir}/rcon${ext}" ./cmd/rcon
 
     cp LICENSE README.md CHANGELOG.md rcon.yaml "${dir}/"
 

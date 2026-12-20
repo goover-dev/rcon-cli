@@ -1,6 +1,7 @@
 package webrcon
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -69,6 +70,11 @@ type Conn struct {
 
 // Dial connects to a Rust WebRCON endpoint using a properly escaped password path.
 func Dial(address, password string, opts ...Option) (*Conn, error) {
+	return DialContext(context.Background(), address, password, opts...)
+}
+
+// DialContext connects to a Rust WebRCON endpoint using the provided context and escaped password path.
+func DialContext(ctx context.Context, address, password string, opts ...Option) (*Conn, error) {
 	if address == "" {
 		return nil, ErrEmptyAddress
 	}
@@ -93,7 +99,7 @@ func Dial(address, password string, opts ...Option) (*Conn, error) {
 		HandshakeTimeout: c.dialTimeout,
 	}
 
-	wsConn, httpResp, err := dialer.Dial(endpoint, nil)
+	wsConn, httpResp, err := dialer.DialContext(ctx, endpoint, nil)
 	if httpResp != nil && httpResp.Body != nil {
 		_ = httpResp.Body.Close()
 	}

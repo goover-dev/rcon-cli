@@ -2,6 +2,7 @@ package executor
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -18,7 +19,7 @@ import (
 	"github.com/goover-dev/rcon-cli/internal/rcon"
 	"github.com/goover-dev/rcon-cli/internal/telnet"
 	"github.com/goover-dev/rcon-cli/internal/webrcon"
-	"github.com/urfave/cli/v2"
+	"github.com/urfave/cli/v3"
 	"golang.org/x/term"
 )
 
@@ -55,7 +56,7 @@ type Executor struct {
 	r       io.Reader
 	w       io.Writer
 	errW    io.Writer
-	app     *cli.App
+	cmd     *cli.Command
 
 	mu     sync.Mutex
 	client ExecuteCloser
@@ -80,9 +81,14 @@ func (executor *Executor) SetErrorWriter(w io.Writer) {
 
 // Run is the entry point to the cli app.
 func (executor *Executor) Run(arguments []string) error {
+	return executor.RunContext(context.Background(), arguments)
+}
+
+// RunContext is the context-aware entry point to the cli app.
+func (executor *Executor) RunContext(ctx context.Context, arguments []string) error {
 	executor.init()
 
-	if err := executor.app.Run(arguments); err != nil && !errors.Is(err, flag.ErrHelp) {
+	if err := executor.cmd.Run(ctx, arguments); err != nil && !errors.Is(err, flag.ErrHelp) {
 		return fmt.Errorf("cli: %w", err)
 	}
 
@@ -92,22 +98,22 @@ func (executor *Executor) Run(arguments []string) error {
 // NewSession parses os args and config file for connection details to
 // a remote server. If both address and password were provided without an
 // explicit config flag, the configuration file is ignored.
-func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
+func (executor *Executor) NewSession(cmd *cli.Command) (*config.Session, error) {
 	ses := config.Session{
-		Address:    c.String("address"),
-		Password:   c.String("password"),
-		Type:       c.String("type"),
-		Log:        c.String("log"),
-		SkipErrors: c.Bool("skip"),
-		Timeout:    c.Duration("timeout"),
-		Retry:      c.Int("retry"),
-		RetryDelay: c.Duration("retry-delay"),
-		Quiet:      c.Bool("quiet"),
-		JSON:       c.Bool("json"),
-		Variables:  c.Bool("variables"),
+		Address:    cmd.String("address"),
+		Password:   cmd.String("password"),
+		Type:       cmd.String("type"),
+		Log:        cmd.String("log"),
+		SkipErrors: cmd.Bool("skip"),
+		Timeout:    cmd.Duration("timeout"),
+		Retry:      cmd.Int("retry"),
+		RetryDelay: cmd.Duration("retry-delay"),
+		Quiet:      cmd.Bool("quiet"),
+		JSON:       cmd.Bool("json"),
+		Variables:  cmd.Bool("variables"),
 	}
 
-	if pwFile := c.String("password-file"); pwFile != "" && ses.Password == "" {
+	if pwFile := cmd.String("password-file"); pwFile != "" && ses.Password == "" {
 		raw, err := os.ReadFile(config.ExpandPath(pwFile))
 		if err != nil {
 			return &ses, fmt.Errorf("password-file: %w", err)
@@ -115,14 +121,14 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 		ses.Password = strings.TrimRight(string(raw), "\r\n")
 	}
 
-	if ses.Address != "" && ses.Password != "" && !c.IsSet("config") {
+	if ses.Address != "" && ses.Password != "" && !cmd.IsSet("config") {
 		applySessionDefaults(&ses)
 		return &ses, nil
 	}
 
 	configPath := ""
-	if c.IsSet("config") {
-		configPath = c.String("config")
+	if cmd.IsSet("config") {
+		configPath = cmd.String("config")
 	}
 
 	cfg, err := config.NewConfig(configPath)
@@ -136,7 +142,7 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 		}
 	}
 
-	env := c.String("env")
+	env := cmd.String("env")
 	if env == "" {
 		env = config.DefaultConfigEnv
 	}
@@ -156,31 +162,31 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 		ses.Log = envCfg.Log
 	}
 
-	if !c.IsSet("type") && envCfg.Type != "" {
+	if !cmd.IsSet("type") && envCfg.Type != "" {
 		ses.Type = envCfg.Type
 	}
 
-	if !c.IsSet("timeout") && envCfg.Timeout > 0 {
+	if !cmd.IsSet("timeout") && envCfg.Timeout > 0 {
 		ses.Timeout = envCfg.Timeout
 	}
 
-	if !c.IsSet("skip") && envCfg.SkipErrors {
+	if !cmd.IsSet("skip") && envCfg.SkipErrors {
 		ses.SkipErrors = envCfg.SkipErrors
 	}
 
-	if !c.IsSet("retry") && envCfg.Retry > 0 {
+	if !cmd.IsSet("retry") && envCfg.Retry > 0 {
 		ses.Retry = envCfg.Retry
 	}
 
-	if !c.IsSet("retry-delay") && envCfg.RetryDelay > 0 {
+	if !cmd.IsSet("retry-delay") && envCfg.RetryDelay > 0 {
 		ses.RetryDelay = envCfg.RetryDelay
 	}
 
-	if !c.IsSet("quiet") && envCfg.Quiet {
+	if !cmd.IsSet("quiet") && envCfg.Quiet {
 		ses.Quiet = envCfg.Quiet
 	}
 
-	if !c.IsSet("json") && envCfg.JSON {
+	if !cmd.IsSet("json") && envCfg.JSON {
 		ses.JSON = envCfg.JSON
 	}
 
@@ -207,6 +213,11 @@ func applySessionDefaults(ses *config.Session) {
 // Dial sends auth request for remote server. Returns an error if
 // address or password is incorrect.
 func (executor *Executor) Dial(ses *config.Session) error {
+	return executor.DialContext(context.Background(), ses)
+}
+
+// DialContext connects and authenticates to the remote server using the provided context.
+func (executor *Executor) DialContext(ctx context.Context, ses *config.Session) error {
 	executor.mu.Lock()
 	defer executor.mu.Unlock()
 
@@ -221,17 +232,21 @@ func (executor *Executor) Dial(ses *config.Session) error {
 	}
 
 	var err error
-	for attempt := 1; attempt <= attempts; attempt++ {
+	for attempt := range attempts {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+
 		switch ses.Type {
 		case config.ProtocolTELNET:
-			executor.client, err = telnet.Dial(
-				ses.Address, ses.Password, telnet.SetDialTimeout(ses.Timeout), telnet.SetDeadline(ses.Timeout))
+			executor.client, err = telnet.DialContext(
+				ctx, ses.Address, ses.Password, telnet.SetDialTimeout(ses.Timeout), telnet.SetDeadline(ses.Timeout))
 		case config.ProtocolWebRCON:
-			executor.client, err = webrcon.Dial(
-				ses.Address, ses.Password, webrcon.SetDialTimeout(ses.Timeout), webrcon.SetDeadline(ses.Timeout))
+			executor.client, err = webrcon.DialContext(
+				ctx, ses.Address, ses.Password, webrcon.SetDialTimeout(ses.Timeout), webrcon.SetDeadline(ses.Timeout))
 		default:
-			executor.client, err = rcon.Dial(
-				ses.Address, ses.Password, rcon.SetDialTimeout(ses.Timeout), rcon.SetDeadline(ses.Timeout))
+			executor.client, err = rcon.DialContext(
+				ctx, ses.Address, ses.Password, rcon.SetDialTimeout(ses.Timeout), rcon.SetDeadline(ses.Timeout))
 		}
 
 		if err == nil {
@@ -239,8 +254,10 @@ func (executor *Executor) Dial(ses *config.Session) error {
 		}
 
 		executor.client = nil
-		if attempt < attempts {
-			time.Sleep(delay)
+		if attempt+1 < attempts {
+			if sleepErr := sleepContext(ctx, delay); sleepErr != nil {
+				return sleepErr
+			}
 		}
 	}
 
@@ -249,6 +266,11 @@ func (executor *Executor) Dial(ses *config.Session) error {
 
 // Execute sends commands to Execute to the remote server and prints the response.
 func (executor *Executor) Execute(w io.Writer, ses *config.Session, commands ...string) error {
+	return executor.ExecuteContext(context.Background(), w, ses, commands...)
+}
+
+// ExecuteContext sends commands to the remote server using the provided context and prints the responses.
+func (executor *Executor) ExecuteContext(ctx context.Context, w io.Writer, ses *config.Session, commands ...string) error {
 	if len(commands) == 0 {
 		return ErrCommandEmpty
 	}
@@ -260,12 +282,12 @@ func (executor *Executor) Execute(w io.Writer, ses *config.Session, commands ...
 		}()
 	}
 
-	if err := executor.Dial(ses); err != nil {
+	if err := executor.DialContext(ctx, ses); err != nil {
 		return fmt.Errorf("execute: %w", err)
 	}
 
 	for i, command := range commands {
-		if err := executor.execute(w, ses, command); err != nil {
+		if err := executor.execute(ctx, w, ses, command); err != nil {
 			return err
 		}
 
@@ -281,10 +303,12 @@ func (executor *Executor) Execute(w io.Writer, ses *config.Session, commands ...
 // and prints the responses. Supports hidden password input and command history
 // when attached to a TTY.
 func (executor *Executor) Interactive(r io.Reader, w io.Writer, ses *config.Session) error {
-	scanner := bufio.NewScanner(r)
-	const maxScannerBuffer = 1024 * 1024
-	scanner.Buffer(make([]byte, 0, 64*1024), maxScannerBuffer)
+	return executor.InteractiveContext(context.Background(), r, w, ses)
+}
 
+// InteractiveContext runs an interactive session using the provided context.
+func (executor *Executor) InteractiveContext(ctx context.Context, r io.Reader, w io.Writer, ses *config.Session) error {
+	scanner := newLineScanner(r)
 	ttyFile, isTTY := asTTYFile(r)
 
 	if ses.Address == "" {
@@ -321,38 +345,20 @@ func (executor *Executor) Interactive(r io.Reader, w io.Writer, ses *config.Sess
 
 	switch ses.Type {
 	case config.ProtocolTELNET:
-		return telnet.DialInteractive(r, w, ses.Address, ses.Password,
+		return telnet.DialInteractiveContext(ctx, r, w, ses.Address, ses.Password,
 			telnet.SetDialTimeout(ses.Timeout), telnet.SetDeadline(ses.Timeout))
 	case "", config.ProtocolRCON, config.ProtocolWebRCON:
-		if err := executor.Dial(ses); err != nil {
+		if err := executor.DialContext(ctx, ses); err != nil {
 			return err
 		}
 
 		_, _ = fmt.Fprintf(w, "Waiting commands for %s (or type %s to exit)\n", ses.Address, CommandQuit)
 
 		if isTTY {
-			return executor.interactiveTTY(ttyFile, w, ses)
+			return executor.interactiveTTY(ctx, ttyFile, w, ses)
 		}
 
-		_, _ = fmt.Fprint(w, "> ")
-		for scanner.Scan() {
-			command := scanner.Text()
-			if command != "" {
-				if command == CommandQuit {
-					break
-				}
-
-				if err := executor.executeInteractiveCommand(w, ses, command); err != nil {
-					return err
-				}
-			}
-
-			_, _ = fmt.Fprint(w, "> ")
-		}
-
-		if err := scanner.Err(); err != nil {
-			return fmt.Errorf("read input: %w", err)
-		}
+		return executor.interactiveLineLoop(ctx, scanner, w, ses)
 	default:
 		_, _ = fmt.Fprintf(w, "Unsupported protocol type (%q). Allowed %q, %q and %q protocols\n",
 			ses.Type, config.ProtocolRCON, config.ProtocolWebRCON, config.ProtocolTELNET)
@@ -361,25 +367,38 @@ func (executor *Executor) Interactive(r io.Reader, w io.Writer, ses *config.Sess
 	return nil
 }
 
-func (executor *Executor) interactiveTTY(ttyFile *os.File, w io.Writer, ses *config.Session) error {
+func (executor *Executor) interactiveLineLoop(ctx context.Context, scanner *bufio.Scanner, w io.Writer, ses *config.Session) error {
+	_, _ = fmt.Fprint(w, "> ")
+	for scanner.Scan() {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		command := scanner.Text()
+		if command != "" {
+			if command == CommandQuit {
+				break
+			}
+
+			if err := executor.executeInteractiveCommand(ctx, w, ses, command); err != nil {
+				return err
+			}
+		}
+
+		_, _ = fmt.Fprint(w, "> ")
+	}
+
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read input: %w", err)
+	}
+
+	return nil
+}
+
+func (executor *Executor) interactiveTTY(ctx context.Context, ttyFile *os.File, w io.Writer, ses *config.Session) error {
 	oldState, err := term.MakeRaw(int(ttyFile.Fd()))
 	if err != nil {
 		// Fall back to plain line reading if raw mode is unavailable.
-		scanner := bufio.NewScanner(ttyFile)
-		_, _ = fmt.Fprint(w, "> ")
-		for scanner.Scan() {
-			cmd := scanner.Text()
-			if cmd == CommandQuit {
-				break
-			}
-			if cmd != "" {
-				if execErr := executor.executeInteractiveCommand(w, ses, cmd); execErr != nil {
-					return execErr
-				}
-			}
-			_, _ = fmt.Fprint(w, "> ")
-		}
-		return scanner.Err()
+		return executor.interactiveLineLoop(ctx, newLineScanner(ttyFile), w, ses)
 	}
 	defer func() { _ = term.Restore(int(ttyFile.Fd()), oldState) }()
 
@@ -390,6 +409,10 @@ func (executor *Executor) interactiveTTY(ttyFile *os.File, w io.Writer, ses *con
 	terminal := term.NewTerminal(rw, "> ")
 
 	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+
 		line, readErr := terminal.ReadLine()
 		if errors.Is(readErr, io.EOF) {
 			return nil
@@ -406,23 +429,23 @@ func (executor *Executor) interactiveTTY(ttyFile *os.File, w io.Writer, ses *con
 			return nil
 		}
 
-		if execErr := executor.executeInteractiveCommand(terminal, ses, command); execErr != nil {
+		if execErr := executor.executeInteractiveCommand(ctx, terminal, ses, command); execErr != nil {
 			return execErr
 		}
 	}
 }
 
-func (executor *Executor) executeInteractiveCommand(w io.Writer, ses *config.Session, command string) error {
-	err := executor.Execute(w, ses, command)
+func (executor *Executor) executeInteractiveCommand(ctx context.Context, w io.Writer, ses *config.Session, command string) error {
+	err := executor.ExecuteContext(ctx, w, ses, command)
 	if err == nil {
 		return nil
 	}
 
 	// Attempt one automatic reconnect on connection drops (e.g. EOF / broken pipe).
-	if ses.Type != config.ProtocolWebRCON && !errors.Is(err, ErrCommandEmpty) {
+	if ses.Type != config.ProtocolWebRCON && !errors.Is(err, ErrCommandEmpty) && ctx.Err() == nil {
 		_ = executor.Close()
-		if dialErr := executor.Dial(ses); dialErr == nil {
-			if retryErr := executor.Execute(w, ses, command); retryErr == nil {
+		if dialErr := executor.DialContext(ctx, ses); dialErr == nil {
+			if retryErr := executor.ExecuteContext(ctx, w, ses, command); retryErr == nil {
 				return nil
 			} else {
 				err = retryErr
@@ -438,12 +461,31 @@ func (executor *Executor) executeInteractiveCommand(w io.Writer, ses *config.Ses
 	return err
 }
 
+func newLineScanner(r io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(r)
+	const maxScannerBuffer = 1024 * 1024
+	scanner.Buffer(make([]byte, 0, 64*1024), maxScannerBuffer)
+	return scanner
+}
+
 func asTTYFile(r io.Reader) (*os.File, bool) {
 	f, ok := r.(*os.File)
 	if !ok {
 		return nil, false
 	}
 	return f, term.IsTerminal(int(f.Fd()))
+}
+
+func sleepContext(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
 }
 
 // Close closes connection to remote server.
@@ -460,130 +502,181 @@ func (executor *Executor) Close() error {
 	return nil
 }
 
-// init creates a new cli Application.
+// init creates a new cli Command.
 func (executor *Executor) init() {
-	app := cli.NewApp()
-	app.Usage = "CLI for executing queries on a remote server"
-	app.Description = "Can be run in two modes - in the mode of a single query and in terminal mode of reading the " +
-		"input stream. \n\n" + "To run single mode type commands after options flags. Example: \n" +
-		filepath.Base(os.Args[0]) + " -a 127.0.0.1:16260 -p password command1 command2 \n\n" +
-		"To run terminal mode just do not specify commands to execute. Example: \n" +
-		filepath.Base(os.Args[0]) + " -a 127.0.0.1:16260 -p password"
-	app.Version = executor.version
-	app.Copyright = "Copyright (c) 2022 Pavel Korotkiy (outdead), 2026 gOOvER (goover.dev)"
-	app.HideHelpCommand = true
-	app.Flags = executor.getFlags()
-	app.Action = executor.action
-
-	executor.app = app
+	binName := filepath.Base(os.Args[0])
+	executor.cmd = &cli.Command{
+		Name:      binName,
+		Usage:     "CLI for executing queries on a remote server",
+		ArgsUsage: "[command1 [command2 ...]]",
+		Description: "Can be run in two modes - in the mode of a single query and in terminal mode of reading the " +
+			"input stream.\n\n" +
+			"To run single mode type commands after options flags. Example:\n  " +
+			binName + " -a 127.0.0.1:16260 -p password command1 command2\n\n" +
+			"To run terminal mode just do not specify commands to execute. Example:\n  " +
+			binName + " -a 127.0.0.1:16260 -p password",
+		Version:         executor.version,
+		Copyright:       "Copyright (c) 2022 Pavel Korotkiy (outdead), 2026 gOOvER (goover.dev)",
+		HideHelpCommand: true,
+		Suggest:         true,
+		Reader:          executor.r,
+		Writer:          executor.w,
+		ErrWriter:       executor.errW,
+		Flags:           executor.getFlags(),
+		Action:          executor.action,
+	}
 }
 
 // getFlags returns CLI flags to parse.
 func (executor *Executor) getFlags() []cli.Flag {
 	return []cli.Flag{
 		&cli.StringFlag{
-			Name:    "address",
-			Aliases: []string{"a"},
-			Usage:   "Set host and port to remote server. Example 127.0.0.1:16260",
-			EnvVars: []string{"RCON_ADDRESS"},
+			Name:     "address",
+			Aliases:  []string{"a"},
+			Category: "Connection",
+			Usage:    "Set host and port to remote server. Example 127.0.0.1:16260",
+			Sources:  cli.EnvVars("RCON_ADDRESS"),
 		},
 		&cli.StringFlag{
-			Name:    "password",
-			Aliases: []string{"p"},
-			Usage:   "Set password to remote server",
-			EnvVars: []string{"RCON_PASSWORD"},
+			Name:     "password",
+			Aliases:  []string{"p"},
+			Category: "Connection",
+			Usage:    "Set password to remote server",
+			Sources:  cli.EnvVars("RCON_PASSWORD"),
 		},
 		&cli.StringFlag{
-			Name:    "password-file",
-			Usage:   "Read RCON password from a file (e.g. /run/secrets/rcon_password)",
-			EnvVars: []string{"RCON_PASSWORD_FILE"},
+			Name:      "password-file",
+			Category:  "Connection",
+			TakesFile: true,
+			Usage:     "Read RCON password from a file (e.g. /run/secrets/rcon_password)",
+			Sources:   cli.EnvVars("RCON_PASSWORD_FILE"),
 		},
 		&cli.StringFlag{
-			Name:    "type",
-			Aliases: []string{"t"},
-			Usage:   "Specify type of connection",
-			Value:   config.DefaultProtocol,
-			EnvVars: []string{"RCON_TYPE"},
+			Name:     "type",
+			Aliases:  []string{"t"},
+			Category: "Connection",
+			Usage:    "Specify type of connection (rcon, telnet, web)",
+			Value:    config.DefaultProtocol,
+			Sources:  cli.EnvVars("RCON_TYPE"),
+			Validator: func(v string) error {
+				switch v {
+				case "", config.ProtocolRCON, config.ProtocolTELNET, config.ProtocolWebRCON:
+					return nil
+				default:
+					return fmt.Errorf("unsupported protocol type %q (allowed: %s, %s, %s)",
+						v, config.ProtocolRCON, config.ProtocolTELNET, config.ProtocolWebRCON)
+				}
+			},
 		},
 		&cli.StringFlag{
-			Name:    "log",
-			Aliases: []string{"l"},
-			Usage:   "Path to the log file. If not specified it is taken from the config",
-			EnvVars: []string{"RCON_LOG"},
+			Name:      "config",
+			Aliases:   []string{"c"},
+			Category:  "Configuration",
+			TakesFile: true,
+			Usage:     "Path to the configuration file",
+			Value:     config.DefaultConfigName,
+			Sources:   cli.EnvVars("RCON_CONFIG"),
 		},
 		&cli.StringFlag{
-			Name:    "config",
-			Aliases: []string{"c"},
-			Usage:   "Path to the configuration file",
-			Value:   config.DefaultConfigName,
-			EnvVars: []string{"RCON_CONFIG"},
+			Name:     "env",
+			Aliases:  []string{"e"},
+			Category: "Configuration",
+			Usage:    "Config environment with server credentials",
+			Value:    config.DefaultConfigEnv,
+			Sources:  cli.EnvVars("RCON_ENV"),
 		},
 		&cli.StringFlag{
-			Name:    "env",
-			Aliases: []string{"e"},
-			Usage:   "Config environment with server credentials",
-			Value:   config.DefaultConfigEnv,
-			EnvVars: []string{"RCON_ENV"},
-		},
-		&cli.BoolFlag{
-			Name:    "skip",
-			Aliases: []string{"s"},
-			Usage:   "Skip errors and run next command",
+			Name:      "log",
+			Aliases:   []string{"l"},
+			Category:  "Configuration",
+			TakesFile: true,
+			Usage:     "Path to the log file. If not specified it is taken from the config",
+			Sources:   cli.EnvVars("RCON_LOG"),
 		},
 		&cli.DurationFlag{
-			Name:    "timeout",
-			Aliases: []string{"T"},
-			Usage:   "Set dial and execute timeout",
-			Value:   config.DefaultTimeout,
-			EnvVars: []string{"RCON_TIMEOUT"},
+			Name:     "timeout",
+			Aliases:  []string{"T"},
+			Category: "Execution",
+			Usage:    "Set dial and execute timeout",
+			Value:    config.DefaultTimeout,
+			Sources:  cli.EnvVars("RCON_TIMEOUT"),
+			Validator: func(d time.Duration) error {
+				if d <= 0 {
+					return errors.New("timeout must be greater than 0")
+				}
+				return nil
+			},
 		},
 		&cli.IntFlag{
-			Name:    "retry",
-			Aliases: []string{"r"},
-			Usage:   "Number of retry attempts on connection or execution failure",
-			Value:   0,
-			EnvVars: []string{"RCON_RETRY"},
+			Name:     "retry",
+			Aliases:  []string{"r"},
+			Category: "Execution",
+			Usage:    "Number of retry attempts on connection or execution failure",
+			Value:    0,
+			Sources:  cli.EnvVars("RCON_RETRY"),
+			Validator: func(n int) error {
+				if n < 0 {
+					return errors.New("retry must be >= 0")
+				}
+				return nil
+			},
 		},
 		&cli.DurationFlag{
-			Name:    "retry-delay",
-			Usage:   "Delay between retry attempts",
-			Value:   config.DefaultRetryDelay,
-			EnvVars: []string{"RCON_RETRY_DELAY"},
+			Name:     "retry-delay",
+			Category: "Execution",
+			Usage:    "Delay between retry attempts",
+			Value:    config.DefaultRetryDelay,
+			Sources:  cli.EnvVars("RCON_RETRY_DELAY"),
+			Validator: func(d time.Duration) error {
+				if d <= 0 {
+					return errors.New("retry-delay must be greater than 0")
+				}
+				return nil
+			},
 		},
 		&cli.BoolFlag{
-			Name:    "quiet",
-			Aliases: []string{"q"},
-			Usage:   "Suppress command response output on stdout",
+			Name:     "skip",
+			Aliases:  []string{"s"},
+			Category: "Execution",
+			Usage:    "Skip errors and run next command",
 		},
 		&cli.BoolFlag{
-			Name:  "json",
-			Usage: "Format command responses as JSON lines",
+			Name:     "quiet",
+			Aliases:  []string{"q"},
+			Category: "Output",
+			Usage:    "Suppress command response output on stdout",
 		},
 		&cli.BoolFlag{
-			Name:    "variables",
-			Aliases: []string{"V"},
-			Usage:   "Print stored variables and exit",
-			Value:   false,
+			Name:     "json",
+			Category: "Output",
+			Usage:    "Format command responses as JSON lines",
+		},
+		&cli.BoolFlag{
+			Name:     "variables",
+			Aliases:  []string{"V"},
+			Category: "Output",
+			Usage:    "Print stored variables and exit",
+			Value:    false,
 		},
 	}
 }
 
 // action executes when no subcommands are specified.
-func (executor *Executor) action(c *cli.Context) error {
-	ses, err := executor.NewSession(c)
+func (executor *Executor) action(ctx context.Context, cmd *cli.Command) error {
+	ses, err := executor.NewSession(cmd)
 	if err != nil {
 		return err
 	}
 
 	if ses.Variables {
-		executor.printVariables(ses, c)
+		executor.printVariables(ses, cmd)
 
 		return nil
 	}
 
-	commands := c.Args().Slice()
+	commands := cmd.Args().Slice()
 	if len(commands) == 0 {
-		return executor.Interactive(executor.r, executor.w, ses)
+		return executor.InteractiveContext(ctx, executor.r, executor.w, ses)
 	}
 
 	if ses.Address == "" {
@@ -594,11 +687,11 @@ func (executor *Executor) action(c *cli.Context) error {
 		return ErrEmptyPassword
 	}
 
-	return executor.Execute(executor.w, ses, commands...)
+	return executor.ExecuteContext(ctx, executor.w, ses, commands...)
 }
 
 // execute sends command to Execute to the remote server and prints the response.
-func (executor *Executor) execute(w io.Writer, ses *config.Session, command string) error {
+func (executor *Executor) execute(ctx context.Context, w io.Writer, ses *config.Session, command string) error {
 	if command == "" {
 		return ErrCommandEmpty
 	}
@@ -612,13 +705,19 @@ func (executor *Executor) execute(w io.Writer, ses *config.Session, command stri
 	var result string
 	var err error
 
-	for attempt := 1; attempt <= attempts; attempt++ {
+	for attempt := range attempts {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+
 		result, err = executor.client.Execute(command)
 		if err == nil {
 			break
 		}
-		if attempt < attempts {
-			time.Sleep(delay)
+		if attempt+1 < attempts {
+			if sleepErr := sleepContext(ctx, delay); sleepErr != nil {
+				return sleepErr
+			}
 		}
 	}
 
@@ -663,11 +762,11 @@ func (executor *Executor) execute(w io.Writer, ses *config.Session, command stri
 	return nil
 }
 
-func (executor *Executor) printVariables(ses *config.Session, c *cli.Context) {
+func (executor *Executor) printVariables(ses *config.Session, cmd *cli.Command) {
 	_, _ = fmt.Fprint(executor.w, "Got Print Variables param.\n")
 	_ = ses.Print(executor.w)
 
 	_, _ = fmt.Fprint(executor.w, "\nPrint other variables:\n")
-	_, _ = fmt.Fprintf(executor.w, "Path to config file (if used): %s\n", c.String("config"))
-	_, _ = fmt.Fprintf(executor.w, "Config environment: %s\n", c.String("env"))
+	_, _ = fmt.Fprintf(executor.w, "Path to config file (if used): %s\n", cmd.String("config"))
+	_, _ = fmt.Fprintf(executor.w, "Config environment: %s\n", cmd.String("env"))
 }

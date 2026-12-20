@@ -18,12 +18,15 @@ All notable changes to this project will be documented in this file.
   - Telnet: mutex-protected client eliminating upstream `bytes.Buffer` data races and draining post-login MOTD banners (7 Days to Die).
 - Automatic optional config file discovery (`./rcon.yaml`, `~/.config/rcon/rcon.yaml`, `~/rcon.yaml`, executable directory, `/etc/rcon.yaml`) with world-readable permission warnings on Unix.
 - Tilde (`~`) and environment variable (`$HOME`, etc.) expansion for config and log paths.
-- Multi-arch release builds (`linux/arm64`, `freebsd/amd64`) with `SHA256SUMS`, GHCR multi-arch Docker images (`ghcr.io/goover-dev/rcon-cli`), `govulncheck`, `golangci-lint` v2, `trivy` container scanning, `.github/dependabot.yml`, and `.github/FUNDING.yml`.
+- Context-aware cancellation across CLI, protocol dialers (`DialContext`), interactive sessions, and retry waits via `signal.NotifyContext`.
+- Grouped `--help` flag categories, flag-level validation (`--type`, `--timeout`, `--retry`, `--retry-delay`), and typo suggestions via `urfave/cli/v3`.
+- Multi-arch release builds (`linux/arm64`, `freebsd/amd64`) with `SHA256SUMS`, GHCR multi-arch Docker images (`ghcr.io/goover-dev/rcon-cli`), `govulncheck`, `golangci-lint` v2 (with `modernize`), `trivy` container scanning, `.github/dependabot.yml`, and `.github/FUNDING.yml`.
 - [`CONTRIBUTORS.md`](CONTRIBUTORS.md) and simplified root [`Makefile`](Makefile).
 
 ### Changed
-- Switched Go module path to `github.com/goover-dev/rcon-cli` and upgraded Go toolchain to `1.26`.
-- Upgraded dependencies (`gorcon/rcon` v1.4.0, `gorilla/websocket` v1.5.3, `urfave/cli/v2` v2.27.7, `stretchr/testify` v1.12.1, `golang.org/x/net` v0.65.0).
+- Switched Go module path to `github.com/goover-dev/rcon-cli`, renamed entrypoint from `cmd/gorcon` to `cmd/rcon`, and upgraded Go toolchain to `1.27`.
+- Migrated CLI framework from `urfave/cli/v2` to `urfave/cli/v3` (`v3.16.0`) and YAML parser from archived `gopkg.in/yaml.v3` to `go.yaml.in/yaml/v3` (`v3.0.6`), updating all dependencies (`gorilla/websocket` v1.5.3, `stretchr/testify` v1.12.1, `golang.org/x/term` v0.49.0, `golang.org/x/sys` v0.51.0).
+- Adopted modern Go 1.26/1.27 idioms (`errors.AsType[net.Error]`, `for range` integer loops, `max` builtin, `atomic.Int32`).
 - Modernized Docker image to Debian 13 (`trixie-slim`) with static `CGO_ENABLED=0` binary, non-root `rcon` user, and `/usr/local/bin/rcon-cli` symlink.
 - Modernized GitHub Actions CI & automated release workflow.
 
@@ -154,7 +157,7 @@ than entry in configuration file.
 ### Added
 - Initial implementation.
 
-[Unreleased]: https://github.com/gorcon/rcon-cli/compare/v0.10.3...HEAD
+[Unreleased]: https://github.com/goover-dev/rcon-cli/compare/v0.10.3...HEAD
 [v0.10.3]: https://github.com/gorcon/rcon-cli/compare/v0.10.2...v0.10.3
 [v0.10.2]: https://github.com/gorcon/rcon-cli/compare/v0.10.1...v0.10.2
 [v0.10.1]: https://github.com/gorcon/rcon-cli/compare/v0.10.0...v0.10.1
