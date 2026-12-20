@@ -1,5 +1,5 @@
 # Stage 1 - Build static binary
-FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27-trixie AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64

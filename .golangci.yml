@@ -32,3 +32,4 @@ linters:
           - gosec
           - errcheck
           - gocritic
+          - misspell

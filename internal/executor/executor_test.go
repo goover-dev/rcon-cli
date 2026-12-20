@@ -300,7 +300,7 @@ func TestExecute(t *testing.T) {
 * unbanuser : Unban a player, use : /unbanuser \"username\"
 * voiceban : Block voice from user \"username\", use : /voiceban \"username\" -value, ex /voiceban \"rj\" -true (could be -false)`
 
-				n = strings.Replace(n, "List of server commands :", "List of server commands : ", -1)
+				n = strings.ReplaceAll(n, "List of server commands :", "List of server commands : ")
 
 				return n
 			}()
@@ -452,8 +452,8 @@ of your current perk levels in a CSV file next to it.
  xuireload => Access xui related functions such as reinitializing a window group, opening a window group
  zip => Control zipline settings`
 
-				n = strings.Replace(n, "\n", "\r\n", -1)
-				n = strings.Replace(n, "some generic info\r\n", "some generic info\n", -1)
+				n = strings.ReplaceAll(n, "\n", "\r\n")
+				n = strings.ReplaceAll(n, "some generic info\r\n", "some generic info\n")
 				n = strings.Replace(n, "Also stores a list\r\n", "Also stores a list\n", -1)
 
 				return n

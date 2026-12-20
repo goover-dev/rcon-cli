@@ -195,7 +195,7 @@ func DialInteractive(r io.Reader, w io.Writer, address, password string, opts ..
 	if err != nil {
 		return err
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 
 	scanner := bufio.NewScanner(r)
 	const maxBuf = 1024 * 1024

@@ -45,7 +45,7 @@ func (s *Session) Print(w io.Writer) error {
 		redacted.Password = "***"
 	}
 
-	js, err := json.MarshalIndent(&redacted, "", "  ")
+	js, err := json.MarshalIndent(&redacted, "", "  ") //nolint:gosec // Password is explicitly redacted above
 	if err != nil {
 		return err
 	}
