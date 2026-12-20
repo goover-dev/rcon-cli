@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 **ATTN**: This project uses [semantic versioning](http://semver.org/).
 
 ## [Unreleased]
+
+## [v1.0.0] - 2026-12-20
 ### Added
 - Environment variable support for all connection flags (`RCON_ADDRESS`, `RCON_PASSWORD`, `RCON_PASSWORD_FILE`, `RCON_TYPE`, `RCON_LOG`, `RCON_CONFIG`, `RCON_ENV`, `RCON_TIMEOUT`, `RCON_RETRY`, `RCON_RETRY_DELAY`).
 - `--password-file` flag to load RCON passwords securely from secret files.
@@ -157,7 +159,8 @@ than entry in configuration file.
 ### Added
 - Initial implementation.
 
-[Unreleased]: https://github.com/goover-dev/rcon-cli/compare/v0.10.3...HEAD
+[Unreleased]: https://github.com/goover-dev/rcon-cli/compare/v1.0.0...HEAD
+[v1.0.0]: https://github.com/goover-dev/rcon-cli/compare/v0.10.3...v1.0.0
 [v0.10.3]: https://github.com/gorcon/rcon-cli/compare/v0.10.2...v0.10.3
 [v0.10.2]: https://github.com/gorcon/rcon-cli/compare/v0.10.1...v0.10.2
 [v0.10.1]: https://github.com/gorcon/rcon-cli/compare/v0.10.0...v0.10.1
