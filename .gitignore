@@ -4,8 +4,8 @@
 vendor/
 
 *local.yaml
-rcon
-rcon.exe
+/rcon
+/rcon.exe
 *.log
 .tmp/
 .env
