@@ -2,5 +2,10 @@ default:
   address: "" # host:port, for example 127.0.0.1:16260
   password: ""
   log: "rcon-default.log"
-  type: "" # rcon, telnet, web.
+  type: "" # rcon, telnet, web
   timeout: "10s"
+  # retry: 0
+  # retry_delay: "2s"
+  # skip_errors: false
+  # quiet: false
+  # json: false

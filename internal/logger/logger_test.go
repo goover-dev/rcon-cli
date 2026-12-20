@@ -1,7 +1,7 @@
 package logger_test
 
 import (
-	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/goover-dev/rcon-cli/internal/logger"
@@ -9,10 +9,6 @@ import (
 )
 
 func TestOpenFile(t *testing.T) {
-	logDir := "temp"
-	logName := "tmpfile.log"
-	logPath := logDir + "/" + logName
-
 	// Test empty log file name.
 	t.Run("empty file name", func(t *testing.T) {
 		file, err := logger.OpenFile("")
@@ -22,25 +18,25 @@ func TestOpenFile(t *testing.T) {
 
 	// Positive test create new log file.
 	t.Run("create new log file", func(t *testing.T) {
-		os.Mkdir(logDir, 0700)
-		defer os.RemoveAll(logDir)
+		logPath := filepath.Join(t.TempDir(), "nested", "tmpfile.log")
 
 		file, err := logger.OpenFile(logPath)
 		assert.NotNil(t, file)
 		assert.NoError(t, err)
+		if file != nil {
+			assert.NoError(t, file.Close())
+		}
 	})
 }
 
 func TestWrite(t *testing.T) {
-	logName := "tmpfile.log"
+	logPath := filepath.Join(t.TempDir(), "tmpfile.log")
 
 	address := "127.0.0.1:16200"
 	command := "players"
 	result := `Players connected (2):
 -admin
 -testuser`
-
-	defer os.Remove(logName)
 
 	// Test skip log. No logs is available.
 	t.Run("skip log", func(t *testing.T) {
@@ -50,13 +46,13 @@ func TestWrite(t *testing.T) {
 
 	// Test create log file.
 	t.Run("create log file", func(t *testing.T) {
-		err := logger.Write(logName, address, command, result)
+		err := logger.Write(logPath, address, command, result)
 		assert.NoError(t, err)
 	})
 
 	// Test append to log file.
 	t.Run("append to log file", func(t *testing.T) {
-		err := logger.Write(logName, address, command, result)
+		err := logger.Write(logPath, address, command, result)
 		assert.NoError(t, err)
 	})
 }

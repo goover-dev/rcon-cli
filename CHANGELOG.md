@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 - Environment variable support for all connection flags (`RCON_ADDRESS`, `RCON_PASSWORD`, `RCON_PASSWORD_FILE`, `RCON_TYPE`, `RCON_LOG`, `RCON_CONFIG`, `RCON_ENV`, `RCON_TIMEOUT`, `RCON_RETRY`, `RCON_RETRY_DELAY`).
 - `--password-file` flag to load RCON passwords securely from secret files.
 - `--retry` / `-r` and `--retry-delay` flags (and config fields `retry` / `retry_delay`) for automatic retries on transient connection or execution errors.
+- `--quiet` / `-q` and `--json` output flags (plus `quiet` / `json` config fields) for scripting and monitoring.
+- GitHub Issue/PR templates and project branding assets (`.github/assets/logo.svg`, `logo.png`, `social-banner.png`).
 - Hidden password input and arrow-key command history in interactive TTY mode via `golang.org/x/term`, plus automatic reconnect on connection drops.
 - Graceful `SIGINT`/`SIGTERM` shutdown handling and dedicated `stderr` output for warnings and non-fatal errors.
 - Race-free internal Telnet RCON client (`internal/telnet`) replacing unmaintained `gorcon/telnet`.

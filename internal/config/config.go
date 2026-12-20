@@ -131,6 +131,23 @@ func defaultConfigPaths() []string {
 	return paths
 }
 
+// ResolveConfigPath returns the resolved path to the config file that will be
+// loaded (either the explicitly provided name or the first existing default
+// location). Returns empty string if no default config file exists.
+func ResolveConfigPath(name string) string {
+	if name != "" {
+		return ExpandPath(name)
+	}
+
+	for _, candidate := range defaultConfigPaths() {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+
+	return ""
+}
+
 // CheckFilePermissions returns a warning message on Unix systems if the config
 // file is world-readable (other-read bit set). Returns empty string if safe or
 // on Windows.

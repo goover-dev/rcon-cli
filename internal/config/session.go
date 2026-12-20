@@ -36,6 +36,8 @@ type Session struct {
 	Timeout    time.Duration `json:"timeout" yaml:"timeout"`
 	Retry      int           `json:"retry" yaml:"retry"`
 	RetryDelay time.Duration `json:"retry_delay" yaml:"retry_delay"`
+	Quiet      bool          `json:"quiet" yaml:"quiet"`
+	JSON       bool          `json:"json" yaml:"json"`
 	Variables  bool          `json:"-" yaml:"-"`
 }
 

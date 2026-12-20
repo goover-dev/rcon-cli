@@ -2,6 +2,7 @@ package executor
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -101,6 +102,8 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 		Timeout:    c.Duration("timeout"),
 		Retry:      c.Int("retry"),
 		RetryDelay: c.Duration("retry-delay"),
+		Quiet:      c.Bool("quiet"),
+		JSON:       c.Bool("json"),
 		Variables:  c.Bool("variables"),
 	}
 
@@ -127,8 +130,8 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 		return &ses, fmt.Errorf("config: %w", err)
 	}
 
-	if configPath != "" {
-		if warn := config.CheckFilePermissions(configPath); warn != "" {
+	if resolvedPath := config.ResolveConfigPath(configPath); resolvedPath != "" {
+		if warn := config.CheckFilePermissions(resolvedPath); warn != "" {
 			_, _ = fmt.Fprintln(executor.errW, warn)
 		}
 	}
@@ -171,6 +174,14 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 
 	if !c.IsSet("retry-delay") && envCfg.RetryDelay > 0 {
 		ses.RetryDelay = envCfg.RetryDelay
+	}
+
+	if !c.IsSet("quiet") && envCfg.Quiet {
+		ses.Quiet = envCfg.Quiet
+	}
+
+	if !c.IsSet("json") && envCfg.JSON {
+		ses.JSON = envCfg.JSON
 	}
 
 	applySessionDefaults(&ses)
@@ -258,7 +269,7 @@ func (executor *Executor) Execute(w io.Writer, ses *config.Session, commands ...
 			return err
 		}
 
-		if i+1 != len(commands) {
+		if i+1 != len(commands) && !ses.Quiet && !ses.JSON {
 			_, _ = fmt.Fprintln(w, CommandsResponseSeparator)
 		}
 	}
@@ -540,6 +551,15 @@ func (executor *Executor) getFlags() []cli.Flag {
 			EnvVars: []string{"RCON_RETRY_DELAY"},
 		},
 		&cli.BoolFlag{
+			Name:    "quiet",
+			Aliases: []string{"q"},
+			Usage:   "Suppress command response output on stdout",
+		},
+		&cli.BoolFlag{
+			Name:  "json",
+			Usage: "Format command responses as JSON lines",
+		},
+		&cli.BoolFlag{
 			Name:    "variables",
 			Aliases: []string{"V"},
 			Usage:   "Print stored variables and exit",
@@ -602,14 +622,35 @@ func (executor *Executor) execute(w io.Writer, ses *config.Session, command stri
 		}
 	}
 
-	if result != "" {
-		result = strings.TrimSpace(result)
-		_, _ = fmt.Fprintln(w, result)
+	result = strings.TrimSpace(result)
+	if !ses.Quiet {
+		if ses.JSON {
+			payload := struct {
+				Address  string `json:"address"`
+				Command  string `json:"command"`
+				Response string `json:"response"`
+				Error    string `json:"error,omitempty"`
+			}{
+				Address:  ses.Address,
+				Command:  command,
+				Response: result,
+			}
+			if err != nil {
+				payload.Error = err.Error()
+			}
+			if raw, mErr := json.Marshal(payload); mErr == nil {
+				_, _ = fmt.Fprintln(w, string(raw))
+			}
+		} else if result != "" {
+			_, _ = fmt.Fprintln(w, result)
+		}
 	}
 
 	if err != nil {
 		if ses.SkipErrors {
-			_, _ = fmt.Fprintln(executor.errW, fmt.Errorf("execute: %w", err))
+			if !ses.JSON {
+				_, _ = fmt.Fprintln(executor.errW, fmt.Errorf("execute: %w", err))
+			}
 		} else {
 			return fmt.Errorf("execute: %w", err)
 		}

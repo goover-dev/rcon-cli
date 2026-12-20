@@ -830,6 +830,18 @@ func TestConfigValuesAndEnvVars(t *testing.T) {
 		assert.Contains(t, out, `"retry": 3`)
 		assert.Contains(t, out, `"retry_delay": 500000000`)
 	})
+
+	t.Run("quiet and json flags", func(t *testing.T) {
+		var r, w bytes.Buffer
+		app := executor.NewExecutor(&r, &w, "test")
+
+		args := []string{"rcon", "-a", "127.0.0.1:27015", "-p", "secret", "-q", "--json", "-V"}
+		assert.NoError(t, app.Run(args))
+
+		out := w.String()
+		assert.Contains(t, out, `"quiet": true`)
+		assert.Contains(t, out, `"json": true`)
+	})
 }
 
 // getVar returns environment variable or default value.

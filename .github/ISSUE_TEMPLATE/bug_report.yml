@@ -1,0 +1,35 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in rcon-cli
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: rcon-cli Version
+      placeholder: "e.g. v0.11.0 or ghcr.io/goover-dev/rcon-cli:latest"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS / Architecture & Game Server
+      placeholder: "e.g. Linux amd64 (Pelican), ARK: Survival Ascended / 7DTD"
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      options:
+        - rcon
+        - telnet
+        - web
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue, exact command (redact passwords!), and full error output.
+    validations:
+      required: true

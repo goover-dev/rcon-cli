@@ -1,9 +1,15 @@
-# rcon-cli
+<div align="center">
+  <img src=".github/assets/social-banner.png" alt="rcon-cli Banner" width="100%" />
 
-[![CI & Release](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml/badge.svg)](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml)
-[![GitHub Release](https://img.shields.io/github/v/release/goover-dev/rcon-cli?include_prereleases&label=Version&color=brightgreen&logo=github)](https://github.com/goover-dev/rcon-cli/releases/latest)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Support](https://img.shields.io/badge/Support-donate.goover.dev-ff69b4?logo=ko-fi&logoColor=white)](https://donate.goover.dev)
+  # rcon-cli
+
+  **Fast, standalone RCON, Telnet & WebRCON CLI client for game servers**
+
+  [![CI & Release](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml/badge.svg)](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml)
+  [![GitHub Release](https://img.shields.io/github/v/release/goover-dev/rcon-cli?include_prereleases&label=Version&color=brightgreen&logo=github)](https://github.com/goover-dev/rcon-cli/releases/latest)
+  [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+  [![Support](https://img.shields.io/badge/Support-donate.goover.dev-ff69b4?logo=ko-fi&logoColor=white)](https://donate.goover.dev)
+</div>
 
 Maintained fork of [`gorcon/rcon-cli`](https://github.com/gorcon/rcon-cli) — a fast, standalone CLI for executing queries on remote [Source dedicated game servers](https://developer.valvesoftware.com/wiki/Source_Dedicated_Server) via [RCON](https://developer.valvesoftware.com/wiki/Source_RCON_Protocol), Telnet, and WebRCON.
 
@@ -50,6 +56,8 @@ GLOBAL OPTIONS:
    --timeout value, -T value    Set dial and execute timeout (default: 10s) [$RCON_TIMEOUT]
    --retry value, -r value      Number of retry attempts on connection or execution failure (default: 0) [$RCON_RETRY]
    --retry-delay value          Delay between retry attempts (default: 2s) [$RCON_RETRY_DELAY]
+   --quiet, -q                  Suppress command response output on stdout (default: false)
+   --json                       Format command responses as JSON lines (default: false)
    --variables, -V              Print stored variables (with redacted password) and exit (default: false)
    --help, -h                   show help (default: false)
    --version, -v                print the version (default: false)
