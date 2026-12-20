@@ -1,25 +1,43 @@
-# Stage 1 - Build the code.
-FROM golang:1.19.3-alpine as builder
+# Stage 1 - Build static binary
+FROM --platform=$BUILDPLATFORM golang:1.26-trixie AS builder
 
-RUN apk --no-cache add --update gcc musl-dev
-
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
 ARG VERSION=docker
 
 WORKDIR /build
-COPY cmd cmd
-COPY internal internal
-COPY go.mod .
-COPY go.sum .
-RUN CGO_ENABLED=1 go build -ldflags "-s -w -X main.ServiceVersion=${VERSION}" -o gorcon ./cmd/gorcon/main.go
+COPY go.mod go.sum ./
+RUN go mod download
 
-# Stage 2 - Create image.
-FROM alpine as runner
-MAINTAINER Pavel Korotkiy <paul.korotkiy@gmail.com>
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 GOOS="${TARGETOS}" GOARCH="${TARGETARCH}" \
+    go build -trimpath -ldflags "-s -w -X main.Version=${VERSION}" -o /build/rcon ./cmd/gorcon
 
-COPY LICENSE /
-COPY README.md /
-COPY CHANGELOG.md /
-COPY rcon.yaml /
-COPY --from=builder /build/gorcon /rcon
+# Stage 2 - Minimal Debian 13 (Trixie) runtime image
+FROM debian:trixie-slim AS runner
 
-CMD ["/rcon"]
+LABEL org.opencontainers.image.title="rcon-cli" \
+      org.opencontainers.image.description="RCON, Telnet & WebRCON CLI client for game servers" \
+      org.opencontainers.image.source="https://github.com/goover-dev/rcon-cli" \
+      org.opencontainers.image.authors="gOOvER <info@goover.de>" \
+      org.opencontainers.image.licenses="MIT"
+
+RUN apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends ca-certificates && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/* && \
+    useradd -r -u 10001 -m -d /home/rcon -s /usr/sbin/nologin rcon
+
+COPY --from=builder /build/rcon /usr/local/bin/rcon
+RUN ln -sf /usr/local/bin/rcon /usr/local/bin/rcon-cli && \
+    ln -sf /usr/local/bin/rcon /rcon
+
+COPY LICENSE README.md CHANGELOG.md rcon.yaml /home/rcon/
+RUN chown -R rcon:rcon /home/rcon
+
+USER rcon
+WORKDIR /home/rcon
+
+ENTRYPOINT ["/usr/local/bin/rcon"]

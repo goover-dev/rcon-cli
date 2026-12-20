@@ -1,12 +1,14 @@
 package config_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/gorcon/rcon-cli/internal/config"
+	"github.com/goover-dev/rcon-cli/internal/config"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -122,11 +124,44 @@ func TestConfig_Validate(t *testing.T) {
 	})
 }
 
+func TestExpandPath(t *testing.T) {
+	t.Run("empty", func(t *testing.T) {
+		assert.Equal(t, "", config.ExpandPath(""))
+	})
+
+	t.Run("env variable", func(t *testing.T) {
+		t.Setenv("RCON_TEST_DIR", "/tmp/rcon-test")
+		assert.Equal(t, "/tmp/rcon-test/rcon.yaml", config.ExpandPath("$RCON_TEST_DIR/rcon.yaml"))
+	})
+
+	t.Run("tilde expansion", func(t *testing.T) {
+		home, err := os.UserHomeDir()
+		assert.NoError(t, err)
+		assert.Equal(t, filepath.Join(home, "rcon.yaml"), config.ExpandPath("~/rcon.yaml"))
+	})
+}
+
+func TestSession_PrintRedactsPassword(t *testing.T) {
+	var buf bytes.Buffer
+	ses := &config.Session{
+		Address:  "127.0.0.1:27015",
+		Password: "super-secret-password",
+		Type:     config.ProtocolRCON,
+	}
+
+	err := ses.Print(&buf)
+	assert.NoError(t, err)
+	assert.NotContains(t, buf.String(), "super-secret-password")
+	assert.Contains(t, buf.String(), `"password": "***"`)
+	assert.Equal(t, "super-secret-password", ses.Password)
+}
+
 func createFile(name, stringBody string) error {
 	file, err := os.Create(name)
 	if err != nil {
 		return err
 	}
+	defer file.Close()
 
 	_, err = file.WriteString(stringBody)
 

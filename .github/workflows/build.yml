@@ -1,85 +1,123 @@
-name: build
+name: CI & Release
 
 on:
   push:
     tags:
-      - v*
+      - 'v*'
     branches:
       - master
-      - develop
+      - main
   pull_request:
-    branches: [ master ]
+    branches:
+      - master
+      - main
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    steps:
-    - name: Set up Go 1.x
-      uses: actions/setup-go@v4
-      with:
-        go-version: 1.21.6
-
-    - name: Check out code into the Go module directory
-      uses: actions/checkout@v3
-
-    # https://github.com/golangci/golangci-lint-action
-    - name: Lint
-      uses: golangci/golangci-lint-action@v3
-      with:
-        # Required: the version of golangci-lint is required and must be specified without patch version: we always use the latest patch version.
-        version: v1.55.2
-
-        # Optional: working directory, useful for monorepos
-        # working-directory: somedir
-
-        # Optional: golangci-lint command line arguments.
-        # args: --issues-exit-code=0
-        args: --config=.golangci.yml
-
-        # Optional: show only new issues if it's a pull request. The default value is `false`.
-        only-new-issues: false
-
-    - name: Get dependencies
-      run: |
-        go get -v -t -d ./...
-
-    - name: Test
-      run: go test -v ./...
-
-    - name: Update coverage report
-      uses: ncruces/go-coverage-report@main
-
-    - name: Build
-      run: go build -v ./cmd/gorcon
-
-  docker-release:
-    name: Docker Release
+  test:
+    name: Test & Vet
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Verify dependencies
+        run: go mod verify
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -v -race ./...
+
+      - name: Build
+        run: go build -v -trimpath -o rcon ./cmd/gorcon
+
+  docker:
+    name: Docker Image (GHCR)
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v2
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v2
+        uses: docker/setup-buildx-action@v4
 
-      - name: Login to Docker Hub
-        uses: docker/login-action@v2
+      - name: Login to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
         with:
-          username: outdead
-          password: ${{ secrets.GORCON_DOCKER_TOKEN }}
-      
-      - name: Build and publish
-        uses: docker/build-push-action@v4
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: build/docker/Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64/v8
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=0.0.0-develop
-          tags: |
-            outdead/rcon:latest
+            VERSION=${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    name: GitHub Release
+    needs: [test, docker]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Build release archives
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          bash ./scripts/local/compile.sh "${VERSION}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            .tmp/release/*.tar.gz \
+            .tmp/release/*.zip \
+            .tmp/release/SHA256SUMS \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes

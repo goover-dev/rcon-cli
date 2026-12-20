@@ -11,8 +11,8 @@ import (
 	"strings"
 
 	"github.com/gorcon/rcon"
-	"github.com/gorcon/rcon-cli/internal/config"
-	"github.com/gorcon/rcon-cli/internal/logger"
+	"github.com/goover-dev/rcon-cli/internal/config"
+	"github.com/goover-dev/rcon-cli/internal/logger"
 	"github.com/gorcon/telnet"
 	"github.com/gorcon/websocket"
 	"github.com/urfave/cli/v2"
@@ -76,8 +76,8 @@ func (executor *Executor) Run(arguments []string) error {
 }
 
 // NewSession parses os args and config file for connection details to
-// a remote server. If the address and password flags were received the
-// configuration file is ignored.
+// a remote server. If both address and password were provided without an
+// explicit config flag, the configuration file is ignored.
 func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 	ses := config.Session{
 		Address:    c.String("address"),
@@ -89,11 +89,24 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 		Variables:  c.Bool("variables"),
 	}
 
-	if ses.Address != "" && ses.Password != "" {
+	if ses.Address != "" && ses.Password != "" && !c.IsSet("config") {
+		if ses.Type == "" {
+			ses.Type = config.DefaultProtocol
+		}
+
+		if ses.Timeout <= 0 {
+			ses.Timeout = config.DefaultTimeout
+		}
+
 		return &ses, nil
 	}
 
-	cfg, err := config.NewConfig(c.String("config"))
+	configPath := ""
+	if c.IsSet("config") {
+		configPath = c.String("config")
+	}
+
+	cfg, err := config.NewConfig(configPath)
 	if err != nil {
 		return &ses, fmt.Errorf("config: %w", err)
 	}
@@ -103,21 +116,39 @@ func (executor *Executor) NewSession(c *cli.Context) (*config.Session, error) {
 		env = config.DefaultConfigEnv
 	}
 
-	// Get variables from config environment if flags are not defined.
+	envCfg := (*cfg)[env]
+
+	// Get variables from config environment if flags are not explicitly defined.
 	if ses.Address == "" {
-		ses.Address = (*cfg)[env].Address
+		ses.Address = envCfg.Address
 	}
 
 	if ses.Password == "" {
-		ses.Password = (*cfg)[env].Password
+		ses.Password = envCfg.Password
 	}
 
 	if ses.Log == "" {
-		ses.Log = (*cfg)[env].Log
+		ses.Log = envCfg.Log
+	}
+
+	if !c.IsSet("type") && envCfg.Type != "" {
+		ses.Type = envCfg.Type
+	}
+
+	if !c.IsSet("timeout") && envCfg.Timeout > 0 {
+		ses.Timeout = envCfg.Timeout
+	}
+
+	if !c.IsSet("skip") && envCfg.SkipErrors {
+		ses.SkipErrors = envCfg.SkipErrors
 	}
 
 	if ses.Type == "" {
-		ses.Type = (*cfg)[env].Type
+		ses.Type = config.DefaultProtocol
+	}
+
+	if ses.Timeout <= 0 {
+		ses.Timeout = config.DefaultTimeout
 	}
 
 	return &ses, nil
@@ -186,19 +217,33 @@ func (executor *Executor) Execute(w io.Writer, ses *config.Session, commands ...
 // Interactive reads stdin, parses commands, executes them on remote server
 // and prints the responses.
 func (executor *Executor) Interactive(r io.Reader, w io.Writer, ses *config.Session) error {
+	scanner := bufio.NewScanner(r)
+	const maxScannerBuffer = 1024 * 1024
+	scanner.Buffer(make([]byte, 0, 64*1024), maxScannerBuffer)
+
 	if ses.Address == "" {
 		_, _ = fmt.Fprint(w, "Enter remote host and port [ip:port]: ")
-		_, _ = fmt.Fscanln(r, &ses.Address)
+		if scanner.Scan() {
+			ses.Address = strings.TrimSpace(scanner.Text())
+		}
 	}
 
 	if ses.Password == "" {
 		_, _ = fmt.Fprint(w, "Enter password: ")
-		_, _ = fmt.Fscanln(r, &ses.Password)
+		if scanner.Scan() {
+			ses.Password = strings.TrimSpace(scanner.Text())
+		}
 	}
 
 	if ses.Type == "" {
 		_, _ = fmt.Fprint(w, "Enter protocol type (empty for rcon): ")
-		_, _ = fmt.Fscanln(r, &ses.Type)
+		if scanner.Scan() {
+			ses.Type = strings.TrimSpace(scanner.Text())
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("read input: %w", err)
 	}
 
 	switch ses.Type {
@@ -211,7 +256,6 @@ func (executor *Executor) Interactive(r io.Reader, w io.Writer, ses *config.Sess
 
 		_, _ = fmt.Fprintf(w, "Waiting commands for %s (or type %s to exit)\n> ", ses.Address, CommandQuit)
 
-		scanner := bufio.NewScanner(r)
 		for scanner.Scan() {
 			command := scanner.Text()
 			if command != "" {
@@ -220,11 +264,19 @@ func (executor *Executor) Interactive(r io.Reader, w io.Writer, ses *config.Sess
 				}
 
 				if err := executor.Execute(w, ses, command); err != nil {
-					return err
+					if ses.SkipErrors {
+						_, _ = fmt.Fprintln(w, err)
+					} else {
+						return err
+					}
 				}
 			}
 
 			_, _ = fmt.Fprint(w, "> ")
+		}
+
+		if err := scanner.Err(); err != nil {
+			return fmt.Errorf("read input: %w", err)
 		}
 	default:
 		_, _ = fmt.Fprintf(w, "Unsupported protocol type (%q). Allowed %q, %q and %q protocols\n",
@@ -253,7 +305,7 @@ func (executor *Executor) init() {
 		"To run terminal mode just do not specify commands to execute. Example: \n" +
 		filepath.Base(os.Args[0]) + " -a 127.0.0.1:16260 -p password"
 	app.Version = executor.version
-	app.Copyright = "Copyright (c) 2022 Pavel Korotkiy (outdead)"
+	app.Copyright = "Copyright (c) 2022 Pavel Korotkiy (outdead), 2026 gOOvER (goover.dev)"
 	app.HideHelpCommand = true
 	app.Flags = executor.getFlags()
 	app.Action = executor.action
@@ -268,34 +320,40 @@ func (executor *Executor) getFlags() []cli.Flag {
 			Name:    "address",
 			Aliases: []string{"a"},
 			Usage:   "Set host and port to remote server. Example 127.0.0.1:16260",
+			EnvVars: []string{"RCON_ADDRESS"},
 		},
 		&cli.StringFlag{
 			Name:    "password",
 			Aliases: []string{"p"},
 			Usage:   "Set password to remote server",
+			EnvVars: []string{"RCON_PASSWORD"},
 		},
 		&cli.StringFlag{
 			Name:    "type",
 			Aliases: []string{"t"},
 			Usage:   "Specify type of connection",
 			Value:   config.DefaultProtocol,
+			EnvVars: []string{"RCON_TYPE"},
 		},
 		&cli.StringFlag{
 			Name:    "log",
 			Aliases: []string{"l"},
 			Usage:   "Path to the log file. If not specified it is taken from the config",
+			EnvVars: []string{"RCON_LOG"},
 		},
 		&cli.StringFlag{
 			Name:    "config",
 			Aliases: []string{"c"},
 			Usage:   "Path to the configuration file",
 			Value:   config.DefaultConfigName,
+			EnvVars: []string{"RCON_CONFIG"},
 		},
 		&cli.StringFlag{
 			Name:    "env",
 			Aliases: []string{"e"},
 			Usage:   "Config environment with server credentials",
 			Value:   config.DefaultConfigEnv,
+			EnvVars: []string{"RCON_ENV"},
 		},
 		&cli.BoolFlag{
 			Name:    "skip",
@@ -307,6 +365,7 @@ func (executor *Executor) getFlags() []cli.Flag {
 			Aliases: []string{"T"},
 			Usage:   "Set dial and execute timeout",
 			Value:   config.DefaultTimeout,
+			EnvVars: []string{"RCON_TIMEOUT"},
 		},
 		&cli.BoolFlag{
 			Name:    "variables",
@@ -382,5 +441,5 @@ func (executor *Executor) printVariables(ses *config.Session, c *cli.Context) {
 
 	_, _ = fmt.Fprint(executor.w, "\nPrint other variables:\n")
 	_, _ = fmt.Fprintf(executor.w, "Path to config file (if used): %s\n", c.String("config"))
-	_, _ = fmt.Fprintf(executor.w, "Cofig environment: %s\n", c.String("env"))
+	_, _ = fmt.Fprintf(executor.w, "Config environment: %s\n", c.String("env"))
 }

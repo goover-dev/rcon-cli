@@ -4,10 +4,29 @@ All notable changes to this project will be documented in this file.
 **ATTN**: This project uses [semantic versioning](http://semver.org/).
 
 ## [Unreleased]
-### Updated
-- Updated Go modules (go1.21).
-- Updated golang-ci linter (1.55.2).
-- Updated dependencies.
+### Added
+- Environment variable support for all connection flags (`RCON_ADDRESS`, `RCON_PASSWORD`, `RCON_TYPE`, `RCON_LOG`, `RCON_CONFIG`, `RCON_ENV`, `RCON_TIMEOUT`).
+- Automatic optional config file discovery (`./rcon.yaml`, `~/.config/rcon/rcon.yaml`, `~/rcon.yaml`, executable directory, `/etc/rcon.yaml`).
+- Tilde (`~`) and environment variable (`$HOME`, etc.) expansion for config and log paths.
+- Multi-arch release builds (`linux/arm64`, `freebsd/amd64`) with `SHA256SUMS` and GHCR multi-arch Docker images (`ghcr.io/goover-dev/rcon-cli`).
+- [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
+
+### Changed
+- Switched Go module path to `github.com/goover-dev/rcon-cli` and upgraded Go toolchain to `1.26`.
+- Upgraded dependencies (`gorcon/rcon` v1.4.0, `gorilla/websocket` v1.5.3, `urfave/cli/v2` v2.27.7, `stretchr/testify` v1.12.1, `golang.org/x/net` v0.65.0).
+- Modernized Docker image to Debian 13 (`trixie-slim`) with static `CGO_ENABLED=0` binary, non-root `rcon` user, and `/usr/local/bin/rcon-cli` symlink.
+- Modernized GitHub Actions CI & automated release workflow.
+
+### Fixed
+- Config file fields `type`, `timeout`, and `skip_errors` are now honored when not explicitly overridden via CLI flags or environment variables.
+- Default config loading no longer overwrites parsed config or fails when `rcon.yaml` is absent in the current working directory.
+- Fixed Windows path handling (`filepath.Ext`/`filepath.Join`) and interactive input reading (passwords with spaces, `scanner.Err()` checks, `--skip` in interactive mode).
+- Fixed Docker build `ldflags` symbol (`main.Version` instead of `main.ServiceVersion`) and typo in `--variables` output.
+
+### Security
+- Redacted passwords (`***`) in `--variables` (`-V`) output.
+- Hardened log directory (`0750`) and log file (`0600`) permissions and eliminated TOCTOU race in `logger.OpenFile`.
+- Replaced `md5sum` with `sha256sum` for release archives.
 
 ## [v0.10.3] - 2023-03-11
 ### Added

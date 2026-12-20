@@ -35,7 +35,12 @@ type Session struct {
 }
 
 func (s *Session) Print(w io.Writer) error {
-	js, err := json.MarshalIndent(s, "", "  ")
+	redacted := *s
+	if redacted.Password != "" {
+		redacted.Password = "***"
+	}
+
+	js, err := json.MarshalIndent(&redacted, "", "  ")
 	if err != nil {
 		return err
 	}

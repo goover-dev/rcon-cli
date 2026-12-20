@@ -1,37 +1,36 @@
 # rcon-cli
-[![Mentioned in Awesome-Selfhosted](https://awesome.re/mentioned-badge.svg)](https://github.com/awesome-selfhosted/awesome-selfhosted)
-[![GitHub Build](https://github.com/gorcon/rcon-cli/workflows/build/badge.svg)](https://github.com/gorcon/rcon-cli/actions)
-[![Go Coverage](https://github.com/gorcon/rcon-cli/wiki/coverage.svg)](https://raw.githack.com/wiki/gorcon/rcon-cli/coverage.html)
-[![Go Report Card](https://goreportcard.com/badge/github.com/gorcon/rcon-cli)](https://goreportcard.com/report/github.com/gorcon/rcon-cli)
-[![GitHub All Releases](https://img.shields.io/github/downloads/gorcon/rcon-cli/total)](https://github.com/gorcon/rcon-cli/releases)
-[![Docker Pulls](https://img.shields.io/docker/pulls/outdead/rcon.svg)](https://hub.docker.com/r/outdead/rcon)
 
-CLI for executing queries on a remote [Source dedicated game server](https://developer.valvesoftware.com/wiki/Source_Dedicated_Server), using the [RCON](https://developer.valvesoftware.com/wiki/Source_RCON_Protocol) protocol.
+[![CI & Release](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml/badge.svg)](https://github.com/goover-dev/rcon-cli/actions/workflows/build.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/goover-dev/rcon-cli?include_prereleases&label=Version&color=brightgreen&logo=github)](https://github.com/goover-dev/rcon-cli/releases/latest)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Support](https://img.shields.io/badge/Support-donate.goover.dev-ff69b4?logo=ko-fi&logoColor=white)](https://donate.goover.dev)
+
+Maintained fork of [`gorcon/rcon-cli`](https://github.com/gorcon/rcon-cli) — a fast, standalone CLI for executing queries on remote [Source dedicated game servers](https://developer.valvesoftware.com/wiki/Source_Dedicated_Server) via [RCON](https://developer.valvesoftware.com/wiki/Source_RCON_Protocol), Telnet, and WebRCON.
 
 ## Supported Games
 * [7 Days to Die](https://store.steampowered.com/app/251570) (add `-t telnet` to rcon-cli args)
+* [ARK: Survival Ascended](https://store.steampowered.com/app/2399830)
 * [ARK: Survival Evolved](https://store.steampowered.com/app/346110)
 * [Avorion](https://store.steampowered.com/app/445220/Avorion/)
 * [Conan Exiles](https://store.steampowered.com/app/440900)
-* [Counter-Strike: Global Offensive](https://store.steampowered.com/app/730)
+* [Counter-Strike 2 / CS:GO](https://store.steampowered.com/app/730)
+* [Exfil](https://store.steampowered.com/app/860020)
 * [Factorio](https://factorio.com/)
 * [Minecraft](https://www.minecraft.net)
-* [Project Zomboid](https://store.steampowered.com/app/108600) 
+* [Palworld](https://store.steampowered.com/app/1623730/Palworld/)
+* [Project Zomboid](https://store.steampowered.com/app/108600)
 * [Rust](https://store.steampowered.com/app/252490) (add `+rcon.web 0` to the args when starting the server or add `-t web` to `rcon-cli` args)
 * [Team Fortress 2](https://store.steampowered.com/app/440/Team_Fortress_2/)
 * [V Rising](https://store.steampowered.com/app/1604030/V_Rising/)
-* [Palworld](https://store.steampowered.com/app/1623730/Palworld/)
-
-Open pull request if you have successfully used a package with another game with rcon support and add it to the list.
 
 ## Installation
-Download the binary for your platform from the [latest releases](https://github.com/gorcon/rcon-cli/releases/latest)
+Download the binary for your platform (Linux `amd64`/`arm64`/`386`, Windows, macOS, FreeBSD) from the [latest releases](https://github.com/goover-dev/rcon-cli/releases/latest) and verify against `SHA256SUMS`.
 
-See [Changelog](CHANGELOG.md) for release details
+See [CHANGELOG.md](CHANGELOG.md) for release details.
 
-### Docker
+### Docker (GHCR)
 ```bash
-docker pull outdead/rcon
+docker pull ghcr.io/goover-dev/rcon-cli:latest
 ```
 
 ## Usage
@@ -40,17 +39,20 @@ USAGE:
    rcon [options] [commands...]
 
 GLOBAL OPTIONS:
-   --address value, -a value   Set host and port to remote server. Example 127.0.0.1:16260
-   --password value, -p value  Set password to remote server
-   --type value, -t value      Specify type of connection (default: rcon)
-   --log value, -l value       Path to the log file. If not specified it is taken from the config
-   --config value, -c value    Path to the configuration file (default: rcon.yaml)
-   --env value, -e value       Config environment with server credentials (default: default)
+   --address value, -a value   Set host and port to remote server. Example 127.0.0.1:16260 [$RCON_ADDRESS]
+   --password value, -p value  Set password to remote server [$RCON_PASSWORD]
+   --type value, -t value      Specify type of connection (default: rcon) [$RCON_TYPE]
+   --log value, -l value       Path to the log file. If not specified it is taken from the config [$RCON_LOG]
+   --config value, -c value    Path to the configuration file (default: rcon.yaml) [$RCON_CONFIG]
+   --env value, -e value       Config environment with server credentials (default: default) [$RCON_ENV]
    --skip, -s                  Skip errors and run next command (default: false)
-   --timeout value, -T value   Set dial and execute timeout (default: 10s)
+   --timeout value, -T value   Set dial and execute timeout (default: 10s) [$RCON_TIMEOUT]
+   --variables, -V             Print stored variables (with redacted password) and exit (default: false)
    --help, -h                  show help (default: false)
    --version, -v               print the version (default: false)
 ```
+
+When `-c` is not explicitly passed, `rcon` searches for `rcon.yaml` in `./rcon.yaml`, `~/.config/rcon/rcon.yaml`, `~/rcon.yaml`, the binary directory, and `/etc/rcon.yaml` (Linux/macOS), and continues gracefully if none exists. Both config and log paths support `~` and `$ENV` expansion.
 
 Rcon CLI can be run in two modes - in the mode of a single query and in the mode of reading the input stream
 
@@ -148,10 +150,7 @@ Use `-T` argument to specify dial and execute timeout:
 ```
 
 ## Contribute
-If you think that you have found a bug, create an issue and indicate your operating system, platform, and the game on which the error reproduced. Also describe what you were doing so that the error could be reproduced.
+If you think you have found a bug, open an issue with your operating system, platform, and the game server where the error occurred. See [CONTRIBUTORS.md](CONTRIBUTORS.md) for credits and contribution guidelines.
 
 ## License
-MIT License, see [LICENSE](LICENSE)
-
-## Stargazers over time
-[![Stargazers over time](https://starchart.cc/gorcon/rcon-cli.svg?variant=adaptive)](https://starchart.cc/gorcon/rcon-cli)
+MIT License, see [LICENSE](LICENSE).

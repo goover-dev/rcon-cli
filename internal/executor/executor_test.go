@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/gorcon/rcon"
-	"github.com/gorcon/rcon-cli/internal/config"
-	"github.com/gorcon/rcon-cli/internal/executor"
+	"github.com/goover-dev/rcon-cli/internal/config"
+	"github.com/goover-dev/rcon-cli/internal/executor"
 	"github.com/gorcon/rcon/rcontest"
 	"github.com/gorcon/telnet"
 	"github.com/gorcon/telnet/telnettest"
@@ -750,6 +750,70 @@ func TestNewExecutor(t *testing.T) {
 	})
 }
 
+func TestConfigValuesAndEnvVars(t *testing.T) {
+	t.Run("config type timeout and skip_errors honored", func(t *testing.T) {
+		cfgPath := t.TempDir() + "/rcon.yaml"
+		body := `
+7days:
+  address: "127.0.0.1:8081"
+  password: "secret"
+  type: "telnet"
+  timeout: "25s"
+  skip_errors: true
+`
+		assert.NoError(t, createFile(cfgPath, body))
+
+		var r, w bytes.Buffer
+		app := executor.NewExecutor(&r, &w, "test")
+
+		args := []string{"rcon", "-c", cfgPath, "-e", "7days", "-V"}
+		assert.NoError(t, app.Run(args))
+
+		out := w.String()
+		assert.Contains(t, out, `"type": "telnet"`)
+		assert.Contains(t, out, `"skip_errors": true`)
+		assert.Contains(t, out, `"timeout": 25000000000`)
+		assert.Contains(t, out, `"password": "***"`)
+		assert.NotContains(t, out, "secret")
+		assert.Contains(t, out, "Config environment: 7days")
+	})
+
+	t.Run("cli flag overrides config type", func(t *testing.T) {
+		cfgPath := t.TempDir() + "/rcon.yaml"
+		body := `
+7days:
+  address: "127.0.0.1:8081"
+  password: "secret"
+  type: "telnet"
+`
+		assert.NoError(t, createFile(cfgPath, body))
+
+		var r, w bytes.Buffer
+		app := executor.NewExecutor(&r, &w, "test")
+
+		args := []string{"rcon", "-c", cfgPath, "-e", "7days", "-t", "web", "-V"}
+		assert.NoError(t, app.Run(args))
+		assert.Contains(t, w.String(), `"type": "web"`)
+	})
+
+	t.Run("env vars supply credentials without config file", func(t *testing.T) {
+		t.Setenv("RCON_ADDRESS", "127.0.0.1:27015")
+		t.Setenv("RCON_PASSWORD", "env-secret")
+		t.Setenv("RCON_TYPE", "rcon")
+
+		var r, w bytes.Buffer
+		app := executor.NewExecutor(&r, &w, "test")
+
+		args := []string{"rcon", "-V"}
+		assert.NoError(t, app.Run(args))
+
+		out := w.String()
+		assert.Contains(t, out, `"address": "127.0.0.1:27015"`)
+		assert.Contains(t, out, `"password": "***"`)
+		assert.NotContains(t, out, "env-secret")
+	})
+}
+
 // getVar returns environment variable or default value.
 func getVar(key string, fallback string) string {
 	if value := os.Getenv(key); value != "" {
@@ -764,6 +828,7 @@ func createFile(name, stringBody string) error {
 	if err != nil {
 		return err
 	}
+	defer file.Close()
 
 	_, err = file.WriteString(stringBody)
 

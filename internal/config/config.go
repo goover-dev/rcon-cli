@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
+	"runtime"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -41,6 +42,27 @@ var (
 // ```.
 type Config map[string]Session
 
+// ExpandPath expands leading ~ and environment variables ($HOME, etc.) in a path.
+func ExpandPath(p string) string {
+	if p == "" {
+		return ""
+	}
+
+	p = os.ExpandEnv(p)
+
+	if p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			if p == "~" {
+				return home
+			}
+
+			return filepath.Join(home, p[2:])
+		}
+	}
+
+	return p
+}
+
 // NewConfig finds and parses config file with remote server credentials.
 func NewConfig(name string) (*Config, error) {
 	cfg := new(Config)
@@ -57,24 +79,56 @@ func NewConfig(name string) (*Config, error) {
 
 // ParseFromFile reads a configuration file from disk and loads its contents into
 // the application's config structure. YAML and JSON files are supported.
+// When name is empty, default locations are searched in order and a missing file
+// is not treated as an error.
 func (cfg *Config) ParseFromFile(name string) error {
 	if name != "" {
-		return cfg.parse(name)
+		return cfg.parse(ExpandPath(name))
 	}
 
-	home, err := filepath.Abs(filepath.Dir(os.Args[0]))
-	if err != nil {
-		return fmt.Errorf("get abs path: %w", err)
-	}
+	for _, candidate := range defaultConfigPaths() {
+		err := cfg.parse(candidate)
+		if err == nil {
+			return nil
+		}
 
-	name = home + "/" + DefaultConfigName
-	if err = cfg.parse(name); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 
 	*cfg = Config{DefaultConfigEnv: {}}
 
 	return nil
+}
+
+func defaultConfigPaths() []string {
+	var paths []string
+
+	// 1. Current working directory.
+	paths = append(paths, DefaultConfigName)
+
+	// 2. User config / home directories.
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		paths = append(paths,
+			filepath.Join(home, ".config", "rcon", DefaultConfigName),
+			filepath.Join(home, DefaultConfigName),
+		)
+	}
+
+	// 3. Directory containing the executable.
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		paths = append(paths, filepath.Join(filepath.Dir(exe), DefaultConfigName))
+	} else if binDir, err := filepath.Abs(filepath.Dir(os.Args[0])); err == nil {
+		paths = append(paths, filepath.Join(binDir, DefaultConfigName))
+	}
+
+	// 4. System-wide config on Unix systems.
+	if runtime.GOOS != "windows" {
+		paths = append(paths, filepath.Join("/etc", DefaultConfigName))
+	}
+
+	return paths
 }
 
 // Validate validates the config fields.
@@ -100,7 +154,7 @@ func (cfg *Config) parse(name string) error {
 		return fmt.Errorf("read file: %w", err)
 	}
 
-	switch ext := path.Ext(name); ext {
+	switch ext := strings.ToLower(filepath.Ext(name)); ext {
 	case ".yml", ".yaml":
 		err = yaml.Unmarshal(file, cfg)
 	case ".json":

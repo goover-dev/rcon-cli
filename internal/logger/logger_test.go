@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/gorcon/rcon-cli/internal/logger"
+	"github.com/goover-dev/rcon-cli/internal/logger"
 	"github.com/stretchr/testify/assert"
 )
 
