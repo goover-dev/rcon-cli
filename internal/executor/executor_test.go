@@ -1,10 +1,14 @@
 package executor_test
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,13 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorcon/rcon"
 	"github.com/goover-dev/rcon-cli/internal/config"
 	"github.com/goover-dev/rcon-cli/internal/executor"
-	"github.com/gorcon/rcon/rcontest"
-	"github.com/gorcon/telnet"
-	"github.com/gorcon/telnet/telnettest"
-	"github.com/gorcon/websocket"
 	gorilla "github.com/gorilla/websocket"
 	"github.com/stretchr/testify/assert"
 )
@@ -26,27 +25,115 @@ import (
 const ConfigLayoutJSON = `{"%s": {"address": "%s", "password": "%s", "log": "%s", "type": "%s"}}`
 const ConfigLayoutYAML = "%s:\n  address: %s\n  password: %s\n  log: %s\n  type: %s"
 
-func handlersRCON(c *rcontest.Context) {
-	switch c.Request().Body() {
-	case "help":
-		responseBody := "Can I help you?"
-		rcon.NewPacket(rcon.SERVERDATA_RESPONSE_VALUE, c.Request().ID, responseBody).WriteTo(c.Conn())
-	default:
-		rcon.NewPacket(rcon.SERVERDATA_RESPONSE_VALUE, c.Request().ID, "unknown command").WriteTo(c.Conn())
-	}
+type mockServer struct {
+	ln net.Listener
 }
 
-func handlersTELNET(c *telnettest.Context) {
-	switch c.Request() {
-	case "", "exit":
-	case "help":
-		c.Writer().WriteString(fmt.Sprintf("2020-11-14T23:09:20 31220.643 "+telnet.ResponseINFLayout, c.Request(), c.Conn().RemoteAddr()) + telnet.CRLF)
-		c.Writer().WriteString("Can I help you?" + telnet.CRLF)
-	default:
-		c.Writer().WriteString(fmt.Sprintf("*** ERROR: unknown command '%s'", c.Request()) + telnet.CRLF)
-	}
+func (m *mockServer) Addr() string { return m.ln.Addr().String() }
+func (m *mockServer) Close() error { return m.ln.Close() }
 
-	c.Writer().Flush()
+func writeTestRCONPacket(w io.Writer, id, typ int32, body string) error {
+	size := int32(8 + len(body) + 2)
+	var buf bytes.Buffer
+	_ = binary.Write(&buf, binary.LittleEndian, size)
+	_ = binary.Write(&buf, binary.LittleEndian, id)
+	_ = binary.Write(&buf, binary.LittleEndian, typ)
+	buf.WriteString(body)
+	buf.Write([]byte{0x00, 0x00})
+	_, err := w.Write(buf.Bytes())
+	return err
+}
+
+func startTestRCONServer(password string) *mockServer {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				for {
+					var size int32
+					if err := binary.Read(c, binary.LittleEndian, &size); err != nil {
+						return
+					}
+					payload := make([]byte, size)
+					if _, err := io.ReadFull(c, payload); err != nil {
+						return
+					}
+					id := int32(binary.LittleEndian.Uint32(payload[0:4]))
+					typ := int32(binary.LittleEndian.Uint32(payload[4:8]))
+					body := strings.TrimRight(string(payload[8:size-2]), "\x00")
+					switch typ {
+					case 3: // AUTH
+						if body == password {
+							_ = writeTestRCONPacket(c, id, 2, "")
+						} else {
+							_ = writeTestRCONPacket(c, -1, 2, "")
+						}
+					case 2: // EXEC
+						if body == "help" {
+							_ = writeTestRCONPacket(c, id, 0, "Can I help you?")
+						} else {
+							_ = writeTestRCONPacket(c, id, 0, "unknown command")
+						}
+					}
+				}
+			}(conn)
+		}
+	}()
+	return &mockServer{ln: ln}
+}
+
+func startTestTelnetServer(password string) *mockServer {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				_, _ = fmt.Fprint(c, "Please enter password:\r\n")
+				scanner := bufio.NewScanner(c)
+				if !scanner.Scan() {
+					return
+				}
+				if strings.TrimSpace(scanner.Text()) != password {
+					_, _ = fmt.Fprint(c, "Password incorrect, please try again:\r\n")
+					return
+				}
+				_, _ = fmt.Fprint(c, "Logon successful.\r\n")
+				for scanner.Scan() {
+					req := strings.TrimSpace(scanner.Text())
+					switch req {
+					case "", "exit":
+					case "help":
+						_, _ = fmt.Fprintf(c, "2020-11-14T23:09:20 31220.643 INF Executing command '%s' by Telnet from %s\r\n", req, c.RemoteAddr())
+						_, _ = fmt.Fprint(c, "Can I help you?\r\n")
+					default:
+						_, _ = fmt.Fprintf(c, "*** ERROR: unknown command '%s'\r\n", req)
+					}
+				}
+			}(conn)
+		}
+	}()
+	return &mockServer{ln: ln}
+}
+
+type wsMessage struct {
+	Message    string `json:"Message"`
+	Identifier int32  `json:"Identifier"`
+	Type       string `json:"Type"`
 }
 
 const MockCommandStatusResponseTextWebRCON = `hostname: Rust Server [DOCKER]
@@ -70,7 +157,7 @@ func handlersWebRCON() http.Handler {
 
 		defer ws.Close()
 
-		var response websocket.Message
+		var response wsMessage
 
 		// Receive message.
 		_, p, err := ws.ReadMessage()
@@ -81,30 +168,28 @@ func handlersWebRCON() http.Handler {
 			return
 		}
 
-		var message websocket.Message
+		var message wsMessage
 		if err := json.Unmarshal(p, &message); err != nil {
-			// TODO: What Rust responses on read message fail?
-			fmt.Println(string(p))
 			log.Printf("unmarshal message error: %v\n", err)
 			return
 		}
 
 		switch message.Message {
 		case "status":
-			response = websocket.Message{
+			response = wsMessage{
 				Message:    MockCommandStatusResponseTextWebRCON,
 				Identifier: message.Identifier,
 				Type:       "Generic",
 			}
 		case "deadline":
-			time.Sleep(websocket.DefaultDeadline + 1*time.Second)
-			response = websocket.Message{
-				Message:    fmt.Sprintf("sleep for %d secends", websocket.DefaultDeadline+1*time.Second),
+			time.Sleep(6 * time.Second)
+			response = wsMessage{
+				Message:    "sleep for 6 seconds",
 				Identifier: message.Identifier,
 				Type:       "Generic",
 			}
 		default:
-			response = websocket.Message{
+			response = wsMessage{
 				Message:    fmt.Sprintf("Command '%s' not found", message.Message),
 				Identifier: message.Identifier,
 				Type:       "Warning",
@@ -127,16 +212,10 @@ func handlersWebRCON() http.Handler {
 }
 
 func TestExecute(t *testing.T) {
-	serverRCON := rcontest.NewServer(
-		rcontest.SetSettings(rcontest.Settings{Password: "password"}),
-		rcontest.SetCommandHandler(handlersRCON),
-	)
+	serverRCON := startTestRCONServer("password")
 	defer serverRCON.Close()
 
-	serverTELNET := telnettest.NewServer(
-		telnettest.SetSettings(telnettest.Settings{Password: "password"}),
-		telnettest.SetCommandHandler(handlersTELNET),
-	)
+	serverTELNET := startTestTelnetServer("password")
 	defer serverTELNET.Close()
 
 	serverWebRCON := httptest.NewServer(handlersWebRCON())
@@ -512,16 +591,10 @@ of your current perk levels in a CSV file next to it.
 }
 
 func TestInteractive(t *testing.T) {
-	serverRCON := rcontest.NewServer(
-		rcontest.SetSettings(rcontest.Settings{Password: "password"}),
-		rcontest.SetCommandHandler(handlersRCON),
-	)
+	serverRCON := startTestRCONServer("password")
 	defer serverRCON.Close()
 
-	serverTELNET := telnettest.NewServer(
-		telnettest.SetSettings(telnettest.Settings{Password: "password"}),
-		telnettest.SetCommandHandler(handlersTELNET),
-	)
+	serverTELNET := startTestTelnetServer("password")
 	defer serverTELNET.Close()
 
 	serverWebRCON := httptest.NewServer(handlersWebRCON())
@@ -561,7 +634,7 @@ func TestInteractive(t *testing.T) {
 		defer app.Close()
 
 		err := app.Interactive(&r, &w, &config.Session{Address: serverRCON.Addr(), Password: "password"})
-		assert.EqualError(t, err, "execute: command too long")
+		assert.EqualError(t, err, "execute: rcon: command too long")
 	})
 
 	// Test get Interactive commands RCON.
@@ -623,10 +696,7 @@ func TestInteractive(t *testing.T) {
 }
 
 func TestNewExecutor(t *testing.T) {
-	serverRCON := rcontest.NewServer(
-		rcontest.SetSettings(rcontest.Settings{Password: "password"}),
-		rcontest.SetCommandHandler(handlersRCON),
-	)
+	serverRCON := startTestRCONServer("password")
 	defer serverRCON.Close()
 
 	// Test getting address and password from args. Config ang log are not used.

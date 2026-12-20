@@ -3,9 +3,6 @@ module github.com/goover-dev/rcon-cli
 go 1.26.0
 
 require (
-	github.com/gorcon/rcon v1.4.0
-	github.com/gorcon/telnet v1.2.3
-	github.com/gorcon/websocket v1.1.3
 	github.com/gorilla/websocket v1.5.3
 	github.com/stretchr/testify v1.12.1
 	github.com/urfave/cli/v2 v2.27.7

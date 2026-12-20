@@ -15,9 +15,9 @@ import (
 
 	"github.com/goover-dev/rcon-cli/internal/config"
 	"github.com/goover-dev/rcon-cli/internal/logger"
+	"github.com/goover-dev/rcon-cli/internal/rcon"
 	"github.com/goover-dev/rcon-cli/internal/telnet"
-	"github.com/gorcon/rcon"
-	"github.com/gorcon/websocket"
+	"github.com/goover-dev/rcon-cli/internal/webrcon"
 	"github.com/urfave/cli/v2"
 	"golang.org/x/term"
 )
@@ -227,8 +227,8 @@ func (executor *Executor) Dial(ses *config.Session) error {
 			executor.client, err = telnet.Dial(
 				ses.Address, ses.Password, telnet.SetDialTimeout(ses.Timeout), telnet.SetDeadline(ses.Timeout))
 		case config.ProtocolWebRCON:
-			executor.client, err = websocket.Dial(
-				ses.Address, ses.Password, websocket.SetDialTimeout(ses.Timeout), websocket.SetDeadline(ses.Timeout))
+			executor.client, err = webrcon.Dial(
+				ses.Address, ses.Password, webrcon.SetDialTimeout(ses.Timeout), webrcon.SetDeadline(ses.Timeout))
 		default:
 			executor.client, err = rcon.Dial(
 				ses.Address, ses.Password, rcon.SetDialTimeout(ses.Timeout), rcon.SetDeadline(ses.Timeout))
