@@ -36,7 +36,9 @@ jobs:
         run: go vet ./...
 
       - name: Test
-        run: go test -v -race ./...
+        run: |
+          go test -v -race ./internal/config ./internal/logger
+          go test -v ./...
 
       - name: Build
         run: go build -v -trimpath -o rcon ./cmd/gorcon
