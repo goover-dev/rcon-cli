@@ -454,7 +454,7 @@ of your current perk levels in a CSV file next to it.
 
 				n = strings.ReplaceAll(n, "\n", "\r\n")
 				n = strings.ReplaceAll(n, "some generic info\r\n", "some generic info\n")
-				n = strings.Replace(n, "Also stores a list\r\n", "Also stores a list\n", -1)
+				n = strings.ReplaceAll(n, "Also stores a list\r\n", "Also stores a list\n")
 
 				return n
 			}()
