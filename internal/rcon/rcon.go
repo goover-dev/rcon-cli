@@ -22,7 +22,8 @@ const (
 	packetPaddingSize int32 = 2
 	packetHeaderSize  int32 = 8 // ID (4) + Type (4)
 	minPacketSize     int32 = packetHeaderSize + packetPaddingSize
-	maxPacketSize     int32 = 4096 + packetHeaderSize + packetPaddingSize
+	maxWritePacketLen int32 = 4096 + packetHeaderSize + packetPaddingSize
+	maxReadPacketLen  int32 = 1024*1024 + packetHeaderSize + packetPaddingSize
 
 	defaultDialTimeout   = 5 * time.Second
 	defaultDeadline      = 5 * time.Second
@@ -185,12 +186,22 @@ func (c *Conn) Execute(command string) (string, error) {
 		return "", fmt.Errorf("rcon: write: %w", err)
 	}
 
-	first, err := c.readPacket(c.deadline)
-	if err != nil {
-		return "", fmt.Errorf("rcon: read: %w", err)
+	var first packet
+	for {
+		var err error
+		first, err = c.readPacket(c.deadline)
+		if err != nil {
+			return "", fmt.Errorf("rcon: read: %w", err)
+		}
+
+		// Skip leading empty async packets (ID == 0) sent by some servers (e.g. Conan Exiles).
+		if first.ID == 0 && first.Body == "" {
+			continue
+		}
+		break
 	}
 
-	if first.ID != id {
+	if first.ID != id && first.ID != 0 {
 		return "", ErrResponseMismatch
 	}
 
@@ -241,11 +252,11 @@ func (c *Conn) writePacket(p packet) error {
 	}
 
 	bodyLen := len(p.Body)
-	if bodyLen > int(maxPacketSize-minPacketSize) {
+	if bodyLen > int(maxWritePacketLen-minPacketSize) {
 		return ErrCommandTooLong
 	}
 
-	//nolint:gosec // bodyLen is bounded above by maxPacketSize - minPacketSize (< 4096)
+	//nolint:gosec // bodyLen is bounded above by maxWritePacketLen - minPacketSize (< 4096)
 	size := packetHeaderSize + int32(bodyLen) + packetPaddingSize
 	var buf bytes.Buffer
 	buf.Grow(int(size) + 4)
@@ -270,7 +281,7 @@ func (c *Conn) readPacket(timeout time.Duration) (packet, error) {
 		return packet{}, err
 	}
 
-	if size < minPacketSize || size > maxPacketSize {
+	if size < minPacketSize || size > maxReadPacketLen {
 		return packet{}, fmt.Errorf("%w: size %d out of bounds", ErrInvalidPacket, size)
 	}
 

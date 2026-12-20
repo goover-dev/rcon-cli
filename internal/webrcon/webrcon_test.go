@@ -38,6 +38,12 @@ func startMockWebRCONServer(t *testing.T, expectedPassword string) string {
 			if err := conn.ReadJSON(&req); err != nil {
 				return
 			}
+			// Simulate an asynchronous Rust server log broadcast (Identifier 0) before the real reply.
+			_ = conn.WriteJSON(map[string]any{
+				"Identifier": 0,
+				"Message":    "[EAC] Async server log line",
+				"Type":       "Log",
+			})
 			_ = conn.WriteJSON(map[string]any{
 				"Identifier": req.Identifier,
 				"Message":    "WEB_OK: " + req.Message,

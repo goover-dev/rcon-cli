@@ -143,7 +143,7 @@ func (c *Conn) Execute(command string) (string, error) {
 		}
 
 		// Ignore asynchronous server log broadcasts (Identifier == 0 or -1) until our reply arrives.
-		if resp.Identifier == id || resp.Identifier == 0 {
+		if resp.Identifier == id {
 			return resp.Message, nil
 		}
 	}

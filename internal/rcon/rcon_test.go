@@ -120,3 +120,19 @@ func TestExecuteMultiPacketResponse(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, chunk1+chunk2, resp)
 }
+
+func TestExecuteOversizedSinglePacket(t *testing.T) {
+	// Factorio / Minecraft / ARK can return >4096 bytes in a single RCON packet.
+	large := strings.Repeat("X", 8192)
+	addr := startMockRCONServer(t, "secret", false, func(_ string) []string {
+		return []string{large}
+	})
+
+	client, err := rcon.Dial(addr, "secret", rcon.SetDialTimeout(2*time.Second), rcon.SetDeadline(2*time.Second))
+	require.NoError(t, err)
+	defer client.Close()
+
+	resp, err := client.Execute("/c rcon.print(data)")
+	require.NoError(t, err)
+	assert.Equal(t, large, resp)
+}

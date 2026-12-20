@@ -37,6 +37,7 @@ func startMockTelnetServer(t *testing.T, expectedPassword string) string {
 					return
 				}
 				_, _ = fmt.Fprint(c, "Logon successful.\r\n")
+				_, _ = fmt.Fprint(c, "*** Connected with 7DTD server.\r\nPress 'help' to get a list of all commands.\r\n")
 				for scanner.Scan() {
 					cmd := strings.TrimSpace(scanner.Text())
 					_, _ = fmt.Fprintf(c, "OK: %s\r\n", cmd)

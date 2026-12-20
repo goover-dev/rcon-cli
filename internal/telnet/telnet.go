@@ -108,8 +108,33 @@ func (c *Conn) authenticate(password string) error {
 		return ErrAuthFailed
 	}
 
-	_ = authSuccess
+	// Drain any trailing post-login banner/MOTD lines (e.g. 7 Days to Die)
+	// so they do not pollute the first Execute() response.
+	if strings.Contains(resp, authSuccess) {
+		_, _ = c.drainIdle(100 * time.Millisecond)
+	}
+
 	return nil
+}
+
+func (c *Conn) drainIdle(idle time.Duration) (string, error) {
+	var buf bytes.Buffer
+	tmp := make([]byte, 4096)
+	for {
+		if err := c.conn.SetReadDeadline(time.Now().Add(idle)); err != nil {
+			return buf.String(), err
+		}
+		n, err := c.conn.Read(tmp)
+		if n > 0 {
+			buf.Write(tmp[:n])
+		}
+		if err != nil {
+			if isTimeout(err) {
+				return buf.String(), nil
+			}
+			return buf.String(), err
+		}
+	}
 }
 
 // Execute sends a single command line and returns the server's response.

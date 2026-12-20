@@ -13,9 +13,9 @@ All notable changes to this project will be documented in this file.
 - Hidden password input and arrow-key command history in interactive TTY mode via `golang.org/x/term`, plus automatic reconnect on connection drops.
 - Graceful `SIGINT`/`SIGTERM` shutdown handling and dedicated `stderr` output for warnings and non-fatal errors.
 - Self-contained, concurrency-safe protocol clients (`internal/rcon`, `internal/telnet`, `internal/webrcon`) replacing all unmaintained `github.com/gorcon/*` dependencies:
-  - Source RCON: handles double auth-response packets and multi-packet responses (>4 KB).
-  - WebRCON: escapes special characters in passwords via `url.PathEscape` (fixes Rust passwords containing `#`, `%`, `?`, `/`, `&`).
-  - Telnet: mutex-protected client eliminating upstream `bytes.Buffer` data races.
+  - Source RCON: handles double auth-response packets, multi-packet responses (>4 KB), oversized single packets up to 1 MiB (Factorio/Minecraft/ARK), and leading empty `ID=0` packets (Conan Exiles).
+  - WebRCON: escapes special characters in passwords via `url.PathEscape` (fixes Rust passwords containing `#`, `%`, `?`, `/`, `&`) and strictly filters asynchronous `Identifier=0` server log broadcasts.
+  - Telnet: mutex-protected client eliminating upstream `bytes.Buffer` data races and draining post-login MOTD banners (7 Days to Die).
 - Automatic optional config file discovery (`./rcon.yaml`, `~/.config/rcon/rcon.yaml`, `~/rcon.yaml`, executable directory, `/etc/rcon.yaml`) with world-readable permission warnings on Unix.
 - Tilde (`~`) and environment variable (`$HOME`, etc.) expansion for config and log paths.
 - Multi-arch release builds (`linux/arm64`, `freebsd/amd64`) with `SHA256SUMS`, GHCR multi-arch Docker images (`ghcr.io/goover-dev/rcon-cli`), `govulncheck`, `golangci-lint` v2, `trivy` container scanning, `.github/dependabot.yml`, and `.github/FUNDING.yml`.
