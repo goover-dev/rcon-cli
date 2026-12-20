@@ -21,6 +21,9 @@ const DefaultProtocol = ProtocolRCON
 // DefaultTimeout contains the default dial and execute timeout.
 const DefaultTimeout = 10 * time.Second
 
+// DefaultRetryDelay contains the default delay between retry attempts.
+const DefaultRetryDelay = 2 * time.Second
+
 // Session contains details for making a request on a remote server.
 type Session struct {
 	Address  string `json:"address" yaml:"address"`
@@ -31,6 +34,8 @@ type Session struct {
 	Type       string        `json:"type" yaml:"type"`
 	SkipErrors bool          `json:"skip_errors" yaml:"skip_errors"`
 	Timeout    time.Duration `json:"timeout" yaml:"timeout"`
+	Retry      int           `json:"retry" yaml:"retry"`
+	RetryDelay time.Duration `json:"retry_delay" yaml:"retry_delay"`
 	Variables  bool          `json:"-" yaml:"-"`
 }
 

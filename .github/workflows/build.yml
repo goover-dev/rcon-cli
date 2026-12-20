@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   test:
-    name: Test & Vet
+    name: Test, Vet & Security
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -35,17 +35,37 @@ jobs:
       - name: Vet
         run: go vet ./...
 
-      - name: Test
+      - name: Test (with race detector)
+        run: go test -v -race ./...
+
+      - name: Vulnerability check (govulncheck)
         run: |
-          go test -v -race ./internal/config ./internal/logger
-          go test -v ./...
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
 
       - name: Build
         run: go build -v -trimpath -o rcon ./cmd/gorcon
 
+  lint:
+    name: Lint (golangci-lint)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+
   docker:
     name: Docker Image (GHCR)
-    needs: test
+    needs: [test, lint]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -59,6 +79,29 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+
+      - name: Build local image for Trivy scan
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: build/docker/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: rcon-cli:scan
+          build-args: |
+            VERSION=${{ github.ref_name }}
+
+      - name: Smoke test container
+        run: docker run --rm rcon-cli:scan --version
+
+      - name: Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          image-ref: rcon-cli:scan
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
 
       - name: Login to GHCR
         if: github.event_name != 'pull_request'
@@ -79,7 +122,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build and push
+      - name: Build and push multi-arch
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -95,7 +138,7 @@ jobs:
 
   release:
     name: GitHub Release
-    needs: [test, docker]
+    needs: [test, lint, docker]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

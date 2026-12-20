@@ -812,6 +812,24 @@ func TestConfigValuesAndEnvVars(t *testing.T) {
 		assert.Contains(t, out, `"password": "***"`)
 		assert.NotContains(t, out, "env-secret")
 	})
+
+	t.Run("password-file and retry flags", func(t *testing.T) {
+		pwPath := t.TempDir() + "/rcon.pass"
+		assert.NoError(t, createFile(pwPath, "file-secret\n"))
+
+		var r, w, errBuf bytes.Buffer
+		app := executor.NewExecutor(&r, &w, "test")
+		app.SetErrorWriter(&errBuf)
+
+		args := []string{"rcon", "-a", "127.0.0.1:27015", "--password-file", pwPath, "-r", "3", "--retry-delay", "500ms", "-V"}
+		assert.NoError(t, app.Run(args))
+
+		out := w.String()
+		assert.Contains(t, out, `"password": "***"`)
+		assert.NotContains(t, out, "file-secret")
+		assert.Contains(t, out, `"retry": 3`)
+		assert.Contains(t, out, `"retry_delay": 500000000`)
+	})
 }
 
 // getVar returns environment variable or default value.

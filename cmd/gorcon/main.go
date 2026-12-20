@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/goover-dev/rcon-cli/internal/executor"
 )
@@ -13,12 +15,22 @@ var Version = "develop"
 
 func main() {
 	exec := executor.NewExecutor(os.Stdin, os.Stdout, Version)
+	exec.SetErrorWriter(os.Stderr)
 
-	if err := exec.Run(os.Args); err != nil {
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		_ = exec.Close()
+		os.Exit(130)
+	}()
+
+	err := exec.Run(os.Args)
+	signal.Stop(sigCh)
+	_ = exec.Close()
+
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		exec.Close()
 		os.Exit(1)
 	}
-
-	exec.Close()
 }

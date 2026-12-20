@@ -131,6 +131,27 @@ func defaultConfigPaths() []string {
 	return paths
 }
 
+// CheckFilePermissions returns a warning message on Unix systems if the config
+// file is world-readable (other-read bit set). Returns empty string if safe or
+// on Windows.
+func CheckFilePermissions(name string) string {
+	if runtime.GOOS == "windows" || name == "" {
+		return ""
+	}
+
+	info, err := os.Stat(ExpandPath(name))
+	if err != nil {
+		return ""
+	}
+
+	if info.Mode().Perm()&0o004 != 0 {
+		return fmt.Sprintf("warning: config file %q is world-readable (mode %04o); consider running 'chmod 600 %s'",
+			name, info.Mode().Perm(), name)
+	}
+
+	return ""
+}
+
 // Validate validates the config fields.
 func (cfg *Config) Validate() error {
 	if cfg == nil {

@@ -5,11 +5,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 ### Added
-- Environment variable support for all connection flags (`RCON_ADDRESS`, `RCON_PASSWORD`, `RCON_TYPE`, `RCON_LOG`, `RCON_CONFIG`, `RCON_ENV`, `RCON_TIMEOUT`).
-- Automatic optional config file discovery (`./rcon.yaml`, `~/.config/rcon/rcon.yaml`, `~/rcon.yaml`, executable directory, `/etc/rcon.yaml`).
+- Environment variable support for all connection flags (`RCON_ADDRESS`, `RCON_PASSWORD`, `RCON_PASSWORD_FILE`, `RCON_TYPE`, `RCON_LOG`, `RCON_CONFIG`, `RCON_ENV`, `RCON_TIMEOUT`, `RCON_RETRY`, `RCON_RETRY_DELAY`).
+- `--password-file` flag to load RCON passwords securely from secret files.
+- `--retry` / `-r` and `--retry-delay` flags (and config fields `retry` / `retry_delay`) for automatic retries on transient connection or execution errors.
+- Hidden password input and arrow-key command history in interactive TTY mode via `golang.org/x/term`, plus automatic reconnect on connection drops.
+- Graceful `SIGINT`/`SIGTERM` shutdown handling and dedicated `stderr` output for warnings and non-fatal errors.
+- Race-free internal Telnet RCON client (`internal/telnet`) replacing unmaintained `gorcon/telnet`.
+- Automatic optional config file discovery (`./rcon.yaml`, `~/.config/rcon/rcon.yaml`, `~/rcon.yaml`, executable directory, `/etc/rcon.yaml`) with world-readable permission warnings on Unix.
 - Tilde (`~`) and environment variable (`$HOME`, etc.) expansion for config and log paths.
-- Multi-arch release builds (`linux/arm64`, `freebsd/amd64`) with `SHA256SUMS` and GHCR multi-arch Docker images (`ghcr.io/goover-dev/rcon-cli`).
-- [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
+- Multi-arch release builds (`linux/arm64`, `freebsd/amd64`) with `SHA256SUMS`, GHCR multi-arch Docker images (`ghcr.io/goover-dev/rcon-cli`), `govulncheck`, `golangci-lint` v2, `trivy` container scanning, `.github/dependabot.yml`, and `.github/FUNDING.yml`.
+- [`CONTRIBUTORS.md`](CONTRIBUTORS.md) and simplified root [`Makefile`](Makefile).
 
 ### Changed
 - Switched Go module path to `github.com/goover-dev/rcon-cli` and upgraded Go toolchain to `1.26`.

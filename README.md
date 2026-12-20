@@ -39,17 +39,20 @@ USAGE:
    rcon [options] [commands...]
 
 GLOBAL OPTIONS:
-   --address value, -a value   Set host and port to remote server. Example 127.0.0.1:16260 [$RCON_ADDRESS]
-   --password value, -p value  Set password to remote server [$RCON_PASSWORD]
-   --type value, -t value      Specify type of connection (default: rcon) [$RCON_TYPE]
-   --log value, -l value       Path to the log file. If not specified it is taken from the config [$RCON_LOG]
-   --config value, -c value    Path to the configuration file (default: rcon.yaml) [$RCON_CONFIG]
-   --env value, -e value       Config environment with server credentials (default: default) [$RCON_ENV]
-   --skip, -s                  Skip errors and run next command (default: false)
-   --timeout value, -T value   Set dial and execute timeout (default: 10s) [$RCON_TIMEOUT]
-   --variables, -V             Print stored variables (with redacted password) and exit (default: false)
-   --help, -h                  show help (default: false)
-   --version, -v               print the version (default: false)
+   --address value, -a value    Set host and port to remote server. Example 127.0.0.1:16260 [$RCON_ADDRESS]
+   --password value, -p value   Set password to remote server [$RCON_PASSWORD]
+   --password-file value        Read RCON password from a file (e.g. /run/secrets/rcon_password) [$RCON_PASSWORD_FILE]
+   --type value, -t value       Specify type of connection (default: rcon) [$RCON_TYPE]
+   --log value, -l value        Path to the log file. If not specified it is taken from the config [$RCON_LOG]
+   --config value, -c value     Path to the configuration file (default: rcon.yaml) [$RCON_CONFIG]
+   --env value, -e value        Config environment with server credentials (default: default) [$RCON_ENV]
+   --skip, -s                   Skip errors and run next command (default: false)
+   --timeout value, -T value    Set dial and execute timeout (default: 10s) [$RCON_TIMEOUT]
+   --retry value, -r value      Number of retry attempts on connection or execution failure (default: 0) [$RCON_RETRY]
+   --retry-delay value          Delay between retry attempts (default: 2s) [$RCON_RETRY_DELAY]
+   --variables, -V              Print stored variables (with redacted password) and exit (default: false)
+   --help, -h                   show help (default: false)
+   --version, -v                print the version (default: false)
 ```
 
 When `-c` is not explicitly passed, `rcon` searches for `rcon.yaml` in `./rcon.yaml`, `~/.config/rcon/rcon.yaml`, `~/rcon.yaml`, the binary directory, and `/etc/rcon.yaml` (Linux/macOS), and continues gracefully if none exists. Both config and log paths support `~` and `$ENV` expansion.
@@ -137,12 +140,22 @@ Use `-l` argument to specify path to log file:
 
 Use `-t` argument to specify the protocol type:
 ```bash
-# 7 Days to Die
-./rcon -a 172.19.0.2:8081 -p password -t telnet version
+# 7 Days to Die (multi-word chat message)
+./rcon -a 172.19.0.2:8081 -p password -t telnet 'say "Hello World"'
 
 # Rust
 ./rcon -a 127.0.0.1:28016 -p password -t web status
+
+# Minecraft commands containing negative coordinates or leading dashes (use --)
+./rcon -a 127.0.0.1:25575 -p password -- "tp Steve -100 64 -200"
 ```
+
+Use `--retry` / `--password-file` for reliable scripted execution:
+```bash
+./rcon -a 127.0.0.1:27015 --password-file /run/secrets/rcon_password --retry 3 --retry-delay 2s status
+```
+
+In interactive TTY mode, passwords are read without echoing and arrow keys provide command history (with automatic reconnect on dropped connections).
 
 Use `-T` argument to specify dial and execute timeout:
 ```bash
